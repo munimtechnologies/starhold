@@ -8,17 +8,37 @@
 #   OVERLAY    folder holding the changed files at their repo paths (default /work)
 set -u
 BASE_REPO=${BASE_REPO:-munimtechnologies/starhold}
-BASE_SHA=${BASE_SHA:-ac8a36fcdde9ddbb8caa0076785d2fd0d8a9315d}
+BASE_SHA=${BASE_SHA:-a69d37d15f9816bead2bc59295dccb2e228ed7db}
 OVERLAY=${OVERLAY:-/work}
 OUT=${OUT:-/out}
 mkdir -p "$OUT"
 REPORT="$OUT/overlay.txt"
 : > "$REPORT"
 
-rm -rf /tmp/base && mkdir -p /tmp/base
-curl -fsSL --retry 3 -o /tmp/base.tgz "https://codeload.github.com/$BASE_REPO/tar.gz/$BASE_SHA" \
-  && tar -xzf /tmp/base.tgz -C /tmp/base --strip-components=1
-echo "BASE $BASE_REPO@$BASE_SHA rc=$? files=$(find /tmp/base -type f | wc -l)" | tee -a "$REPORT"
+# The base tree, from three sources in turn (codeload, the GitHub API tarball, git), so one outage does not
+# waste a queued build.
+fetch_base() {
+  rm -rf /tmp/base && mkdir -p /tmp/base
+  curl -fsSL --retry 3 -o /tmp/base.tgz "https://codeload.github.com/$BASE_REPO/tar.gz/$BASE_SHA" \
+    && tar -xzf /tmp/base.tgz -C /tmp/base --strip-components=1 && return 0
+  echo "codeload failed; trying api.github.com" | tee -a "$REPORT"
+  rm -rf /tmp/base && mkdir -p /tmp/base
+  curl -fsSL --retry 3 -o /tmp/base.tgz "https://api.github.com/repos/$BASE_REPO/tarball/$BASE_SHA" \
+    && tar -xzf /tmp/base.tgz -C /tmp/base --strip-components=1 && return 0
+  echo "api tarball failed; trying git" | tee -a "$REPORT"
+  rm -rf /tmp/base
+  command -v git > /dev/null || (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git > /dev/null)
+  git init -q /tmp/base && git -C /tmp/base fetch -q --depth 1 "https://github.com/$BASE_REPO.git" "$BASE_SHA" \
+    && git -C /tmp/base checkout -q FETCH_HEAD && rm -rf /tmp/base/.git && return 0
+  return 1
+}
+fetch_base
+RC=$?
+echo "BASE $BASE_REPO@$BASE_SHA rc=$RC files=$(find /tmp/base -type f 2>/dev/null | wc -l)" | tee -a "$REPORT"
+if [ "$RC" != "0" ] || [ ! -f /tmp/base/ci/build-headless.sh ]; then
+  echo "RESULT base tree unavailable; nothing built" | tee -a "$REPORT" "$OUT/steps.txt"
+  exit 0
+fi
 
 # Every overlaid file, marked new or changed against the base.
 ( cd "$OVERLAY" && find . -type f | sed 's#^\./##' | sort ) | while read -r F; do

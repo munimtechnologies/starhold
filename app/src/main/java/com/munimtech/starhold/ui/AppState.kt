@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.Nearest
 import com.munimtech.starhold.astro.StarMath
+import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarCatalog
 import com.munimtech.starhold.tour.TourPlayer
@@ -23,6 +24,9 @@ class AppState(val catalog: StarCatalog) {
     var autoSpin by mutableStateOf(true)
     var showUnknownMotion by mutableStateOf(false)
     var followPath by mutableStateOf(false)
+
+    /** The star the field is centred on ("stand here"); null = the Sun. */
+    var viewFrom by mutableStateOf<Star?>(null)
 
     /** -1 = play backwards, 0 = stopped, +1 = play forwards. */
     var playDirection by mutableStateOf(0)
@@ -55,6 +59,14 @@ class AppState(val catalog: StarCatalog) {
 
     fun years(): Double = StarMath.yearsFromSlider(sliderPos)
 
+    /** Largest range the catalogue fully covers around the current viewpoint (25 pc around the Sun). */
+    fun maxRangePc(): Double = Viewpoint.coveredRangePc(viewFrom, catalog.rangePc).coerceIn(2.0, 25.0)
+
+    /** Sets the range, never beyond what the catalogue covers around the viewpoint. */
+    fun chooseRange(pc: Double) {
+        rangePc = minOf(pc, maxRangePc())
+    }
+
     /** Slider moved by the user. */
     fun setSliderFromUser(u: Float) {
         playDirection = 0
@@ -84,7 +96,7 @@ class AppState(val catalog: StarCatalog) {
         pitch = (pitch - dy * DRAG_RAD_PER_UNIT).coerceIn(-1.4, 1.4)
     }
 
-    /** Turns the field so the scene-frame point [p] faces the viewer. */
+    /** Turns the field so the scene-frame point [p] (relative to the field's centre) faces the viewer. */
     fun facePoint(p: DoubleArray) {
         autoSpin = false
         val lon = kotlin.math.atan2(p[0], p[2])

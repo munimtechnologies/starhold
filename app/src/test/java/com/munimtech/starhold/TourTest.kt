@@ -42,9 +42,12 @@ class TourTest {
     @Test
     fun scriptCoversEveryStopInOrder() {
         val steps = TourScript.build(catalog)
-        assertEquals(listOf("welcome", "nearest", "red-dwarfs", "brightest", "handover", "encounter", "yours"), steps.map { it.id })
+        assertEquals(
+            listOf("welcome", "nearest", "red-dwarfs", "brightest", "handover", "encounter", "view-from", "yours"),
+            steps.map { it.id },
+        )
         val total = TourScript.totalSeconds(steps)
-        assertTrue("tour lasts $total s", total in 70.0..100.0)
+        assertTrue("tour lasts $total s", total in 70.0..115.0)
         steps.forEach {
             assertTrue("${it.id} has a title", it.title.isNotBlank())
             assertTrue("${it.id} caption too long (${it.body.length})", it.body.length in 40..320)
@@ -63,6 +66,24 @@ class TourTest {
         assertEquals(b, byId.getValue("handover").select)
         assertTrue(byId.getValue("welcome").clearSelection)
         assertEquals(0.0, byId.getValue("yours").years!!, 0.0)
+    }
+
+    @Test
+    fun viewFromStandsAtTheNearestNakedEyeStarAndOnlyThere() {
+        val steps = TourScript.build(catalog)
+        val v = steps.first { it.id == "view-from" }
+        // Gamma (mag -1.4, 2.6 pc) is the only naked-eye star. From it the Sun is 2.6 pc away:
+        // 4.83 + 5 log10(0.26) = 1.905, brighter than every other star there (all are dim red or orange dwarfs).
+        assertEquals(c, v.viewFrom)
+        assertTrue(v.body, v.body.contains("magnitude 1.9,"))
+        assertTrue(v.body, v.body.contains("none looks brighter than the Sun"))
+        assertEquals("The Sun from Gamma", v.title)
+        assertEquals(10.0, v.rangePc!!, 0.0)
+        // The field turns to face the Sun, which sits at +2.6 pc on Z as seen from Gamma.
+        assertEquals(2.6, v.face!![2], 1e-12)
+        assertTrue(v.clearSelection)
+        // Every other stop is seen from the Sun.
+        steps.filter { it.id != "view-from" }.forEach { assertNull(it.id, it.viewFrom) }
     }
 
     @Test
@@ -94,6 +115,8 @@ class TourTest {
         assertFalse(ids.contains("handover"))
         assertFalse(ids.contains("encounter"))
         assertFalse(ids.contains("red-dwarfs"))
+        // Neither star is visible to the naked eye, so there is nowhere to stand.
+        assertFalse(ids.contains("view-from"))
     }
 
     @Test

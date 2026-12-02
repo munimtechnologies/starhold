@@ -5,6 +5,7 @@ import com.munimtech.starhold.astro.Encounter
 import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.SpectralClass
 import com.munimtech.starhold.astro.StarMath
+import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarCatalog
 import java.util.Locale
@@ -12,7 +13,7 @@ import kotlin.math.roundToLong
 
 /**
  * One stop of the guided tour: a caption plus what the volume should do while it is shown. Pure data, so the
- * script can be built and checked on the JVM; the UI applies it (FieldScreen.applyTourStep).
+ * script can be built and checked on the JVM; the UI applies it (FieldScreen.showTourStep).
  */
 data class TourStep(
     val id: String,
@@ -25,11 +26,13 @@ data class TourStep(
     val rangePc: Double? = null,
     /** Years from now the time machine glides to; null leaves it where it is. */
     val years: Double? = null,
-    /** Draw the selected star's straight-line path and its closest point to the Sun. */
+    /** Draw the selected star's straight-line path and its closest point to the centre. */
     val showPath: Boolean = false,
-    /** Turn the field so this scene-frame point (parsecs) faces the viewer. */
+    /** Turn the field so this point (parsecs, relative to the field's centre) faces the viewer. */
     val face: DoubleArray? = null,
     val spin: Boolean? = null,
+    /** Star the field is centred on during this stop; null = the Sun (every other stop goes back home). */
+    val viewFrom: Star? = null,
 ) {
     override fun equals(other: Any?): Boolean = other is TourStep && other.id == id
     override fun hashCode(): Int = id.hashCode()
@@ -37,7 +40,7 @@ data class TourStep(
 
 /**
  * Builds the guided tour from the catalogue itself, so every number in a caption is the app's own data and
- * the tour adapts if the catalogue changes. Steps whose star is missing are left out. About 90 seconds.
+ * the tour adapts if the catalogue changes. Steps whose star is missing are left out. About 105 seconds.
  */
 object TourScript {
     /** Shortest straight-line hop the handover search looks at, and how far ahead it looks (years). */
@@ -46,6 +49,9 @@ object TourScript {
 
     /** Rough outer edge of the Oort cloud (pc), used only to choose the caption's wording. */
     const val OORT_EDGE_PC = 0.5
+
+    /** Range (pc) of the "stand at another star" stop, if the catalogue covers it there. */
+    const val VIEW_FROM_RANGE_PC = 10.0
 
     fun build(catalog: StarCatalog, encounters: List<Encounter> = Encounters.find(catalog.others)): List<TourStep> {
         val steps = ArrayList<TourStep>()
@@ -169,12 +175,15 @@ object TourScript {
             )
         }
 
-        // 7. Hand back to the user.
+        // 7. Stand at the nearest naked-eye star and look back at the Sun.
+        viewFromStep(catalog)?.let { steps += it }
+
+        // 8. Hand back to the user.
         steps += TourStep(
             id = "yours",
             title = "Now it's yours",
-            body = "Tap any star to read about it, slide through four million years of time, or open " +
-                "Close encounters to see which stars come nearest. Grab the base to turn the field.",
+            body = "Tap any star to read about it or to stand at it, slide through four million years of time, or " +
+                "open Close encounters to see which stars come nearest. Grab the base to turn the field.",
             seconds = 10.0,
             clearSelection = true,
             rangePc = 10.0,
@@ -182,6 +191,45 @@ object TourScript {
             spin = true,
         )
         return steps
+    }
+
+    /** The "stand there" stop: the field re-centred on the nearest naked-eye star, the Sun one star among many. */
+    fun viewFromStep(catalog: StarCatalog): TourStep? {
+        val o = Viewpoint.tourViewpoint(catalog.others, catalog.rangePc) ?: return null
+        val within = Viewpoint.coveredRangePc(o, catalog.rangePc)
+        val sky = Viewpoint.skyFrom(o, catalog.others, within)
+        val sun = Viewpoint.sunFrom(o)
+        val rank = Viewpoint.sunRank(sky)
+        if (rank == 0) return null
+        val withinLy = String.format(Locale.US, "%.0f", within * StarMath.LY_PER_PC)
+        val ranking = when {
+            rank == 1 -> "Of the stars within $withinLy light years of it, none looks brighter than the Sun."
+            rank <= 3 -> "Of the stars within $withinLy light years of it, only " +
+                sky.take(rank - 1).joinToString(" and ") { it.name } + " look" + (if (rank == 2) "s" else "") +
+                " brighter."
+            else -> "Of the stars within $withinLy light years of it, the Sun is the ${Viewpoint.ordinal(rank)} brightest."
+        }
+        val companions = Viewpoint.companions(o, catalog.others)
+        val companionNote = if (companions.isEmpty()) "" else
+            " (" + companions.joinToString(" and ") { it.name } + ", in the same system, is left out.)"
+        return TourStep(
+            id = "view-from",
+            title = "The Sun from ${o.name}",
+            body = String.format(
+                Locale.US,
+                "Now stand at %s, %s away. From there the Sun is just another star, of magnitude %.1f, " +
+                    "at RA %s, Dec %s, opposite to where we see %s. ",
+                o.name, StarMath.formatDistance(o.distPc), sun.apparentMag,
+                Viewpoint.formatRa(sun.raDeg), Viewpoint.formatDec(sun.decDeg), o.name,
+            ) + ranking + companionNote,
+            seconds = 15.0,
+            clearSelection = true,
+            rangePc = minOf(VIEW_FROM_RANGE_PC, within),
+            years = 0.0,
+            face = Viewpoint.sunPosition(o, 0.0),
+            spin = false,
+            viewFrom = o,
+        )
     }
 
     /** The first change of nearest star after today (straight lines, stars with full 3D motion). */

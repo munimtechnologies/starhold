@@ -9,14 +9,15 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
-/** A scripted command, e.g. ("encounter", "1") or ("select", "Barnard's Star"). */
+/** A scripted command, e.g. ("encounter", "1") or ("stand", "Rigil Kentaurus"). */
 data class DebugCommand(val cmd: String, val arg: String)
 
 /**
  * The PICO emulator cannot script hand or eye input, so automated tests and the demo recording drive the
  * app through broadcasts, for example:
- *   adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
- * Only debuggable builds act on them.
+ *   adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
+ * The -p matters: since Android 8 a broadcast that names no package is not delivered to a receiver declared in
+ * the manifest. Only debuggable builds act on them.
  */
 object DebugBus {
     private val flow = MutableSharedFlow<DebugCommand>(extraBufferCapacity = 32)

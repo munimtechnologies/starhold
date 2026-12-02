@@ -3,6 +3,7 @@ package com.munimtech.starhold
 
 import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.StarMath
+import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.StarCatalog
 import com.munimtech.starhold.data.StarCsv
 import com.munimtech.starhold.tour.TourScript
@@ -15,8 +16,9 @@ import org.junit.Test
 /**
  * Runs only when the build has bundled the real catalogue (ci/build-headless.sh does). Checks it parsed sanely
  * and writes build/starhold-data-report.txt: counts, the nearest stars, the encounter list the app will show,
- * the nearest star to the Sun every 10,000 years from 100,000 years ago to 100,000 years ahead, and the guided
- * tour exactly as the app will narrate it (it doubles as the demo video script).
+ * the nearest star to the Sun every 10,000 years from 100,000 years ago to 100,000 years ahead, the Sun as
+ * seen from the nearest stars you can stand at, and the guided tour exactly as the app will narrate it (it
+ * doubles as the demo video script).
  */
 class CatalogReportTest {
     @Test
@@ -54,15 +56,44 @@ class CatalogReportTest {
                 if (s.isEmpty()) "-" else String.format(Locale.US, "min %.1f, median %.1f, max %.1f", s.first(), s[s.size / 2], s.last())
             })
         line("")
+
+        // "Stand at another star": the Sun seen from the 10 nearest stars the app lets you stand at.
+        val standable = cat.others.filter { Viewpoint.canStandAt(it, cat.rangePc) }
+        line("stars you can stand at: ${standable.size} (full 3D motion, catalogue complete >= ${Viewpoint.MIN_COVERED_PC} pc around)")
+        line("tour viewpoint (nearest naked-eye star): ${Viewpoint.tourViewpoint(cat.others, cat.rangePc)?.name ?: "-"}")
+        line("the Sun seen from the 10 nearest of them (sky = stars with known abs. mag. within the covered radius):")
+        standable.sortedBy { it.distPc }.take(10).forEach { o ->
+            val within = Viewpoint.coveredRangePc(o, cat.rangePc)
+            val sky = Viewpoint.skyFrom(o, cat.others, within)
+            val sun = Viewpoint.sunFrom(o)
+            val rank = Viewpoint.sunRank(sky)
+            line(String.format(
+                Locale.US, "  from %-24s %6.3f pc: Sun mag %5.2f at RA %s Dec %s; rank %d of %d within %.1f pc",
+                o.name, o.distPc, sun.apparentMag, Viewpoint.formatRa(sun.raDeg), Viewpoint.formatDec(sun.decDeg),
+                rank, sky.size, within,
+            ))
+            line("      brightest: " + sky.take(5).joinToString("; ") {
+                String.format(Locale.US, "%s %.2f (%.2f pc)", it.name, it.apparentMag, it.distPc)
+            })
+            val comp = Viewpoint.companions(o, cat.others)
+            if (comp.isNotEmpty()) {
+                line("      same-system companions (not ranked): " + comp.joinToString("; ") {
+                    String.format(Locale.US, "%s at %.4f pc in the catalogue", it.name, StarMath.norm(Viewpoint.relativePosition(it, o, 0.0)))
+                })
+            }
+        }
+        line("")
+
         val tour = TourScript.build(cat, Encounters.find(cat.others))
         line(String.format(Locale.US, "guided tour (%d stops, %.0f s):", tour.size, TourScript.totalSeconds(tour)))
         tour.forEachIndexed { i, s ->
             line(String.format(Locale.US, "  %d. [%s, %.0f s] %s", i + 1, s.id, s.seconds, s.title))
             line("     " + s.body)
             val what = listOfNotNull(
+                s.viewFrom?.let { "stand at ${it.name}" },
                 s.select?.let { "select ${it.name}" },
                 if (s.clearSelection) "clear selection" else null,
-                s.rangePc?.let { "range ${it.toInt()} pc" },
+                s.rangePc?.let { String.format(Locale.US, "range %.1f pc", it) },
                 s.years?.let { "time ${StarMath.formatYears(it)}" },
                 if (s.showPath) "show path" else null,
                 s.spin?.let { if (it) "spin" else "no spin" },

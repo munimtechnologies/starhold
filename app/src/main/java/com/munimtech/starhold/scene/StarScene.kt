@@ -3,6 +3,7 @@ package com.munimtech.starhold.scene
 
 import android.util.Log
 import com.munimtech.starhold.astro.StarMath
+import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.Star
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.CollisionComponent
@@ -26,14 +27,13 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
- * The 3D content of the volume: the Sun at the centre, one glowing dot per nearby star (coloured by
- * temperature, sized by luminosity), light-year rings, a ring of dots marking the Milky Way's plane, a short
- * line of dots pointing to the galactic centre, a selection halo with a floating label, the selected star's
- * straight-line path through time with its closest point to the Sun, and a pedestal the user grabs to turn
- * the field. Every method must run on the main thread.
+ * The 3D content of the volume: the viewpoint at the centre (the Sun, or another star the user stands at), one
+ * glowing dot per nearby star (coloured by temperature, sized by luminosity), light-year rings, a ring of dots
+ * marking the Milky Way's plane, a short line of dots pointing to the galactic centre, a selection halo with a
+ * floating label, the selected star's straight-line path through time with its closest point to the centre,
+ * and a pedestal the user grabs to turn the field. Every method must run on the main thread.
  */
 class StarScene {
     companion object {
@@ -87,6 +87,10 @@ class StarScene {
     private var fieldScale = 1f
     private var yaw = 0.0
     private var pitch = 0.0
+
+    /** The star the field is centred on; null = the Sun. */
+    private var viewFrom: Star? = null
+    private var sunShown = true
 
     var selected: Star? = null
         private set
@@ -283,6 +287,16 @@ class StarScene {
         refresh()
     }
 
+    /**
+     * Centres the field on [o] ("stand at this star"), or on the Sun again for null. Every star, the Sun, the
+     * selection and the path are then drawn relative to [o], moving with it through time.
+     */
+    fun setViewpoint(o: Star?) {
+        viewFrom = o
+        layoutTrail()
+        refresh()
+    }
+
     fun setRotation(yaw: Double, pitch: Double) {
         this.yaw = yaw
         this.pitch = pitch
@@ -311,20 +325,19 @@ class StarScene {
         }
     }
 
-    /** Moves every star to where it is [years] from now and shows the ones inside the range. */
+    /** Moves every star (and the Sun) to where it is [years] from now, seen from the viewpoint, and shows those in range. */
     private fun refresh() {
         val k = metresPerPc()
         val moving = kotlin.math.abs(years) >= 1.0
+        val o = viewFrom
         var count = 0
         for (i in stars.indices) {
             val s = stars[i]
-            val x = s.pos[0] + s.vel[0] * years
-            val y = s.pos[1] + s.vel[1] * years
-            val z = s.pos[2] + s.vel[2] * years
-            val inRange = sqrt(x * x + y * y + z * z) <= rangePc
+            val p = Viewpoint.relativePosition(s, o, years)
+            val inRange = StarMath.norm(p) <= rangePc
             val vis = inRange && (!moving || s.rvKnown || showUnknownMotion)
             if (vis) {
-                place(markers[i], Vector3((x * k).toFloat(), (y * k).toFloat(), (z * k).toFloat()))
+                place(markers[i], vec(p, k))
                 count++
             }
             if (vis != shown[i]) {
@@ -332,9 +345,19 @@ class StarScene {
                 shown[i] = vis
             }
         }
+        // The Sun: at the centre, or out among the others when the user stands at another star.
+        val sp = Viewpoint.sunPosition(o, years)
+        val sunIn = StarMath.norm(sp) <= rangePc
+        if (sunIn) place(sun, vec(sp, k))
+        if (sunIn != sunShown) {
+            sun.enabled = sunIn
+            sunShown = sunIn
+        }
         visibleCount = count
         showSelection()
     }
+
+    private fun vec(p: DoubleArray, k: Double) = Vector3((p[0] * k).toFloat(), (p[1] * k).toFloat(), (p[2] * k).toFloat())
 
     // ---------------------------------------------------------------- selection and paths
 
@@ -367,8 +390,8 @@ class StarScene {
             return
         }
         val k = metresPerPc()
-        val p = StarMath.positionAt(s.pos, s.vel, if (s.rvKnown || showUnknownMotion) years else 0.0)
-        val pos = Vector3((p[0] * k).toFloat(), (p[1] * k).toFloat(), (p[2] * k).toFloat())
+        val p = Viewpoint.relativePosition(s, viewFrom, if (s.rvKnown || showUnknownMotion) years else 0.0)
+        val pos = vec(p, k)
         val r = StarMath.dotRadiusMetres(s.absMag).toFloat()
         place(halo, pos, scale = r * 2.6f + 0.006f)
         halo.enabled = true
@@ -378,7 +401,7 @@ class StarScene {
         }
     }
 
-    /** Draws [s]'s straight-line path through the time machine's range and marks its closest point to the Sun. */
+    /** Draws [s]'s straight-line path through the time machine's range and marks its closest point to the centre. */
     fun showTrail(s: Star?) {
         trailFor = s
         trailRoot.enabled = s != null
@@ -388,17 +411,20 @@ class StarScene {
     private fun layoutTrail() {
         val s = trailFor ?: return
         val k = metresPerPc()
-        val a = StarMath.closestApproach(s.pos, s.vel)
+        // Relative to the viewpoint, the path is still a straight line: start p0, velocity v.
+        val p0 = Viewpoint.relativePosition(s, viewFrom, 0.0)
+        val v = Viewpoint.relativeVelocity(s, viewFrom)
+        val a = StarMath.closestApproach(p0, v)
         val times = StarMath.trailTimes(a.years, TRAIL_DOTS)
         for (i in trailDots.indices) {
-            val p = StarMath.positionAt(s.pos, s.vel, times[i])
+            val p = StarMath.positionAt(p0, v, times[i])
             val inside = StarMath.norm(p) <= rangePc * 1.15
             trailDots[i].enabled = inside
-            if (inside) place(trailDots[i], Vector3((p[0] * k).toFloat(), (p[1] * k).toFloat(), (p[2] * k).toFloat()))
+            if (inside) place(trailDots[i], vec(p, k))
         }
-        val c = StarMath.positionAt(s.pos, s.vel, a.years)
+        val c = StarMath.positionAt(p0, v, a.years)
         closestDot.enabled = a.distPc <= rangePc
-        place(closestDot, Vector3((c[0] * k).toFloat(), (c[1] * k).toFloat(), (c[2] * k).toFloat()))
+        place(closestDot, vec(c, k))
     }
 
     private fun place(e: Entity, position: Vector3, scale: Float = 1f, rotation: Quat? = null) {

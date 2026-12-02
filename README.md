@@ -7,12 +7,13 @@ time machine forward or back up to two million years and each star moves along i
 can watch the title of nearest star pass from Proxima Centauri to the next holder. You can also follow stars
 that are heading our way, such as Gliese 710, which Gaia-based studies place within about 0.05 pc of the Sun
 about 1.3 million years from now. The app shows its own straight-line estimate from the bundled catalogue,
-which can differ from that published value.
+which can differ from that published value. And you can leave home: stand at a neighbouring star and see
+the Sun as one dot in its sky.
 
-Status: **v0.2, work in progress.** It is built from the same verified SDK patterns as
+Status: **v0.3, work in progress.** It is built from the same verified SDK patterns as
 [Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
 queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
-when it has.
+when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md).
 
 ## What it does
 
@@ -21,13 +22,21 @@ when it has.
   the Sun yellow-white, Sirius blue-white). Size grows gently with luminosity, so the faint red dwarfs, three
   in every four of our neighbours, stay visible. Light-year rings give the scale. A ring of dots marks the
   galactic plane, and a short gold pointer shows the way to the centre of the Milky Way.
-- **A 90-second guided tour.** Seven stops, built from the bundled catalogue when you start it, so every
-  number in a caption is the app's own data: the neighbourhood, the nearest star, how many neighbours are
-  red dwarfs and how many are too faint to see, the brightest star in our sky, the first moment a different
-  star becomes the Sun's nearest neighbour, the closest straight-line pass of any star in the field, and a
-  hand-back. Each stop selects the star, turns the field to face it, sets the range and glides the time
-  machine; captions sit at the top of the side window with Back, Next and End tour. Tapping any star ends
-  the tour and hands control to you. The tour doubles as the script of the demo video.
+- **Stand at another star.** Select a neighbour and press "Stand here and look back at the Sun". The field
+  re-centres on that star and turns to face the Sun, which is now a yellow dot among the others. The side
+  window gives the Sun's distance, its apparent magnitude in that sky and where it sits (right ascension and
+  declination, opposite to where we see the star), with the five brightest stars seen from there. The time
+  machine still works, so you can watch the Sun drift away from your new home. The catalogue covers 25 pc
+  around the Sun, so around another star it is complete only to 25 pc minus that star's distance. The app
+  caps the range there and only offers stars with at least 5 pc covered and a measured radial velocity.
+- **A guided tour of about 105 seconds.** Eight stops, built from the bundled catalogue when you start it,
+  so every number in a caption is the app's own data: the neighbourhood, the nearest star, how many
+  neighbours are red dwarfs and how many are too faint to see, the brightest star in our sky, the first
+  moment a different star becomes the Sun's nearest neighbour, the closest straight-line pass of any star in
+  the field, the Sun as seen from the nearest naked-eye star, and a hand-back. Each stop selects the star,
+  turns the field to face it, sets the range and glides the time machine; captions sit at the top of the
+  side window with Back, Next and End tour. Tapping any star ends the tour and hands control to you. The
+  tour doubles as the script of the demo video.
 - **Three ranges.** 5 pc (the nearest few dozen stars, spread out so you can tell them apart), 10 pc, or
   the full 25 pc.
 - **Hands and eyes.** Look at a star and it lights up (system hover effect). Tap it, and a label floats
@@ -45,7 +54,8 @@ when it has.
 - **Honest about what is known.** Stars without a measured radial velocity have no known motion towards
   or away from us. They are hidden when you leave the present unless you choose to keep them. Paths are
   straight lines, which ignores the Galaxy's gravity. That is good for a few hundred thousand years and
-  rougher beyond, and the app says so.
+  rougher beyond, and the app says so. Brightness seen from another star ignores dust, and bright stars
+  beyond 25 pc are not in the catalogue.
 - **Works offline.** The catalogue is bundled at build time. The app asks for no permissions.
 
 ## Build (headless, no Android Studio)
@@ -53,8 +63,9 @@ when it has.
     ci/build-headless.sh        # SRC=<repo> OUT=<dir>: installs SDK + Gradle 8.10.2, downloads the HYG
                                 # database, cuts it to 25 pc (ci/HygSubset.java), runs unit tests,
                                 # builds the APK, and writes build/starhold-data-report.txt
-    ci/overlay-build.sh         # BASE_SHA=<commit> OVERLAY=<dir>: fetches this repo at a commit, lays a
-                                # folder of changed files over it, logs what changed, then runs the above
+    ci/overlay-build.sh         # BASE_SHA=<commit> OVERLAY=<dir>: fetches this repo at a commit (codeload,
+                                # then the GitHub API, then git), lays a folder of changed files over it,
+                                # logs what changed, then runs the above
 
 You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
@@ -63,18 +74,25 @@ then run `gradle :app:testDebugUnitTest :app:assembleDebug`. Toolchain versions 
 
 Unit tests (JVM, no device) cover:
 - the equatorial-to-galactic frame change (the north galactic pole ends up straight up and the galactic
-  centre straight ahead), checked to be a proper rotation;
+  centre straight ahead), checked to be a proper rotation, and its inverse;
 - closest-approach maths, the time slider mapping, and colour from B-V via temperature;
 - dot sizes, the wording of times and distances, rings and path sampling, and spectral classes;
 - HYG CSV parsing (quoted fields, the 100,000 pc placeholder, names from Bayer letters and Gliese numbers);
 - the encounter search;
+- standing at another star: the distance modulus, the Sun's direction and magnitude from a star at
+  α Centauri's position (hand-worked: magnitude 0.47 at RA 2h 40m, Dec +61°), positions relative to a moving
+  viewpoint, catalogue coverage, the ranking of a viewpoint's sky with same-system companions left out;
 - the guided tour: which stars each stop picks, the counts in its captions, the search for the first change
-  of nearest star (checked against a hand-solved case), and the tour player's clock, Next, Back and end.
+  of nearest star (checked against a hand-solved case), the stop that stands at another star, and the tour
+  player's clock, Next, Back and end.
 
 A data test runs on the real bundled catalogue and writes the encounter list the app will show, the nearest
-star every 10,000 years, and the full tour exactly as the app will narrate it.
+star every 10,000 years, the Sun as seen from the ten nearest stars you can stand at, and the full tour
+exactly as the app will narrate it.
 
 ## Test on the PICO Emulator
+
+See [docs/testing.md](docs/testing.md) for the full walk-through. In short:
 
     pico-cli app install app/build/outputs/apk/debug/app-debug.apk
     A="adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG"
@@ -82,14 +100,15 @@ star every 10,000 years, and the full tour exactly as the app will narrate it.
     $A --es cmd range --es arg 5
     $A --es cmd encounters
     $A --es cmd encounter --es arg 1
+    $A --es cmd stand --es arg "Rigil Kentaurus"
     $A --es cmd future
 
 Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no package is not delivered
 to a receiver declared in the manifest, so without it the commands are silently dropped. The emulator
 cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
 `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
-`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`. Release builds ignore
-them.
+`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`, `stand <name>|sun`.
+Release builds ignore them.
 
 ## How it was made
 
@@ -101,6 +120,11 @@ code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-
 
 ## Changelog
 
+- **0.3.0** (2026-12-02, not yet built): stand at another star (field re-centred on a neighbour, the Sun's
+  magnitude and place in its sky, the brightest stars there, range capped to the catalogue's coverage,
+  `stand` debug command); an eighth tour stop that stands at the nearest naked-eye star; the Sun seen from
+  the ten nearest standable stars added to the data report; 10 new JVM tests; testing instructions
+  (docs/testing.md); the overlay build now fetches its base from three sources in turn.
 - **docs** (2026-12-02): emulator commands now name the package (`-p`); without it Android 8+ drops them.
 - **0.2.0** (2026-12-02, not yet built): guided tour (seven stops generated from the catalogue, caption
   card with Back/Next/End, Tour button on the Toolbar, `tour` debug command), the tour script added to the

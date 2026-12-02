@@ -1,0 +1,79 @@
+# Testing Starhold
+
+Status (2026-12-02): this is a draft of the testing instructions for judges. The app has **not yet
+compiled or run** on the PICO Emulator or a headset; its headless build is queued. Steps not yet checked on
+a real emulator are marked *(unverified)*. This file will be updated after the first green build and the
+first emulator run.
+
+## What you need
+
+- A PICO OS 6 headset or the PICO Emulator (PICO Developer Center), with `adb` on the PATH.
+- The debug APK from the GitHub release, or build it yourself (below).
+- No network: the star catalogue is bundled, and the app asks for no permissions.
+
+## Install and start
+
+    pico-cli app install starhold-debug.apk        # or: adb install -r starhold-debug.apk
+    adb shell monkey -p com.munimtech.starhold 1   # or start it from the app library
+
+A volume of stars opens with a side window on its left and a time-machine toolbar under it. *(unverified)*
+
+## Two-minute walk-through (hands and eyes)
+
+1. **Look** at a star: it lights up (system hover effect, eye or controller ray).
+2. **Pinch** a star: a label floats above it, turned towards you, and the side window shows its card
+   (distance, the year its light set out, type, brightness, speed, closest pass by the Sun).
+3. **Grab the dark base** under the field and slide sideways to turn it. **Pinch with two hands** and pull
+   apart to make it larger.
+4. Press **Take the guided tour**. It runs by itself through eight stops in about 105 seconds; Back, Next and
+   End work at any time, and tapping a star ends it.
+5. Press **Future ▶** on the toolbar, or drag the slider: the stars move along their measured velocities, up
+   to two million years either way. The toolbar names the nearest star at each moment.
+6. Press **Close encounters with the Sun**: a second window lists the stars that pass closest to the Sun.
+   **Show me** sends the field to that moment and draws the star's path.
+7. Select a nearby star with a measured radial velocity (for example α Centauri A, which HYG names Rigil
+   Kentaurus; the data report prints the exact names) and press **Stand here and look back at the Sun**. The field re-centres on that star. The Sun
+   becomes a yellow dot among the others, and the side window gives its magnitude and place in that sky,
+   with the brightest stars seen from there. **Back to the Sun** returns home.
+
+## Scripted run (emulator, no hand input)
+
+Debug builds accept broadcasts, so every step above can be driven from a terminal. Keep the
+`-p com.munimtech.starhold`: since Android 8, a broadcast that names no package is not delivered to a
+receiver declared in the manifest, so without it the commands are silently dropped.
+
+    A="adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG"
+    $A --es cmd tour                               # start the guided tour
+    $A --es cmd tour --es arg next                 # next stop (back, stop also work)
+    $A --es cmd range --es arg 5                   # 5, 10 or 25 pc
+    $A --es cmd encounters                         # open the close-encounters window
+    $A --es cmd encounter --es arg 1               # go to the closest pass
+    $A --es cmd future                             # play forward (past, pause, now)
+    $A --es cmd stand --es arg "Rigil Kentaurus"   # stand at a star; arg sun goes home
+    $A --es cmd select --es arg Sirius
+
+The full list is in the README. Release builds ignore these commands.
+
+## Build it yourself
+
+    BASE_SHA=<commit> ci/overlay-build.sh     # or, on a full checkout:
+    SRC=. OUT=out ci/build-headless.sh
+
+This needs only a JDK 17 and network access. The script installs the Android SDK and Gradle, downloads the
+HYG database, cuts it to 25 pc, runs the unit tests and builds the APK. The unit tests also write
+`starhold-data-report.txt`, which holds the catalogue counts, the encounter list, the nearest star over
+time, the Sun as seen from the ten nearest stars you can stand at, and the guided tour's narration, word for
+word as the app shows it.
+
+## Known limits
+
+- Paths are straight lines at catalogue velocities, which ignores the Galaxy's gravity: good for a few
+  hundred thousand years, rougher beyond.
+- The catalogue holds the stars within 25 pc of the Sun, so around another star it is complete only to
+  25 pc minus that star's distance. The app caps the range there and only offers "Stand here" where at
+  least 5 pc is covered. Brightness seen from another star uses visual absolute magnitudes and ignores dust;
+  bright stars beyond 25 pc (Canopus, Rigel) are not in the catalogue and are not ranked.
+- Members of the same multiple system (closer than 0.02 pc in the catalogue) are not ranked in each
+  other's skies, because their catalogue separations are not reliable at that scale.
+- Made with AI agents working for MV2 of Munim, Inc. (see docs/agentic-workflow.md). No human has reviewed
+  the code yet.

@@ -29,6 +29,7 @@ import com.munimtech.starhold.app.DebugCommand
 import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.SpectralClass
 import com.munimtech.starhold.astro.StarMath
+import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarRepository
 import com.munimtech.starhold.scene.StarScene
@@ -64,6 +65,7 @@ private val NOW_YEAR: Int = Year.now().value
  * The star volume: the 3D field (SpatialView) with a floating label on the selected star, a side Subwindow
  * with the star card, the guided tour and view controls, and a bottom Toolbar with the time machine. The list
  * of close encounters opens in its own window (EncounterWindow), which the user can place beside the field.
+ * "Stand here" re-centres the field on another star, so the Sun becomes one dot in that star's sky.
  */
 @Composable
 fun FieldScreen(modifier: Modifier = Modifier) {
@@ -73,7 +75,9 @@ fun FieldScreen(modifier: Modifier = Modifier) {
     val state = remember { AppState(catalog) }
     val scene = remember { StarScene() }
 
-    val labelPanel = attachmentPanelComponent(size = panelSize(400.dp, 120.dp)) { StarLabel(state.selected, state.shownYears) }
+    val labelPanel = attachmentPanelComponent(size = panelSize(400.dp, 120.dp)) {
+        StarLabel(state.selected, state.shownYears, state.viewFrom)
+    }
 
     val openEncounters: () -> Unit = {
         try {
@@ -90,6 +94,11 @@ fun FieldScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(state.rangePc) { scene.setRange(state.rangePc) }
     LaunchedEffect(state.showUnknownMotion) { scene.setShowUnknownMotion(state.showUnknownMotion) }
     LaunchedEffect(state.selected, state.followPath) { scene.showTrail(if (state.followPath) state.selected else null) }
+    LaunchedEffect(state.viewFrom) {
+        scene.setViewpoint(state.viewFrom)
+        // Never show farther than the catalogue covers around the new centre.
+        if (state.rangePc > state.maxRangePc()) state.rangePc = state.maxRangePc()
+    }
 
     // The encounters window asked to see a star at its closest approach.
     LaunchedEffect(EncounterStore.requestToken) {
@@ -203,8 +212,14 @@ fun FieldScreen(modifier: Modifier = Modifier) {
             )
             Column {
                 Text(timeHeadline(state.shownYears), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                state.nearest?.let { n ->
-                    Text("Nearest star: ${n.star.name}, ${StarMath.formatDistance(n.distPc)}", fontSize = 14.sp)
+                val o = state.viewFrom
+                if (o != null) {
+                    val d = StarMath.norm(Viewpoint.sunPosition(o, state.shownYears))
+                    Text("Standing at ${shorten(o.name, 22)}: the Sun is ${StarMath.formatDistance(d)} away", fontSize = 14.sp)
+                } else {
+                    state.nearest?.let { n ->
+                        Text("Nearest star: ${n.star.name}, ${StarMath.formatDistance(n.distPc)}", fontSize = 14.sp)
+                    }
                 }
             }
             Button(onClick = { if (state.tourStep == null) startTour(state, scene) else stopTour(state) }) {
@@ -215,6 +230,8 @@ fun FieldScreen(modifier: Modifier = Modifier) {
 }
 
 private fun showEncounter(s: Star, state: AppState, scene: StarScene) {
+    // Encounters are passes by the Sun, so they are always shown from the Sun.
+    state.viewFrom = null
     val a = StarMath.closestApproach(s.pos, s.vel)
     scene.select(s)
     state.selected = s
@@ -222,6 +239,19 @@ private fun showEncounter(s: Star, state: AppState, scene: StarScene) {
     state.rangePc = if (a.distPc < 4.0 && StarMath.norm(s.pos) < 9.0) 10.0 else 25.0
     state.travelTo(a.years)
     state.facePoint(StarMath.positionAt(s.pos, s.vel, a.years))
+}
+
+/** Re-centres the field on [s] (if the catalogue covers enough around it) and turns it to face the Sun. */
+private fun standAt(s: Star, state: AppState) {
+    if (!Viewpoint.canStandAt(s, state.catalog.rangePc)) return
+    state.viewFrom = s
+    state.followPath = false
+    state.chooseRange(minOf(state.rangePc, Viewpoint.coveredRangePc(s, state.catalog.rangePc)))
+    state.facePoint(Viewpoint.sunPosition(s, state.years()))
+}
+
+private fun goHome(state: AppState) {
+    state.viewFrom = null
 }
 
 // ------------------------------------------------------------------ guided tour
@@ -253,8 +283,10 @@ private fun tourMove(state: AppState, scene: StarScene, forward: Boolean) {
     if (step == null) stopTour(state) else showTourStep(step, p, state, scene)
 }
 
-/** Applies one stop: selection, range, time, path, facing and spin, then shows its caption. */
+/** Applies one stop: viewpoint, selection, range, time, path, facing and spin, then shows its caption. */
 private fun showTourStep(step: TourStep, player: TourPlayer, state: AppState, scene: StarScene) {
+    // The viewpoint first: the range is capped by what the catalogue covers around it.
+    state.viewFrom = step.viewFrom
     if (step.clearSelection) {
         state.selected = null
         scene.clearSelection()
@@ -264,7 +296,7 @@ private fun showTourStep(step: TourStep, player: TourPlayer, state: AppState, sc
         state.selected = it
     }
     state.followPath = step.showPath && state.selected != null
-    step.rangePc?.let { state.rangePc = it }
+    step.rangePc?.let { state.chooseRange(it) }
     step.years?.let { state.travelTo(it) }
     step.face?.let { state.facePoint(it) }
     step.spin?.let { state.autoSpin = it }
@@ -308,6 +340,52 @@ private fun TourCard(state: AppState, scene: StarScene) {
     }
 }
 
+/** While standing at another star: where the Sun is in its sky and the brightest stars there. */
+@Composable
+private fun ViewpointCard(state: AppState) {
+    val o = state.viewFrom ?: return
+    val within = Viewpoint.coveredRangePc(o, state.catalog.rangePc)
+    val sky = remember(o) { Viewpoint.skyFrom(o, state.catalog.others, within) }
+    val sun = remember(o) { Viewpoint.sunFrom(o) }
+    val rank = Viewpoint.sunRank(sky)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0.20f, 0.14f, 0.05f, 0.92f), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text("Standing at ${o.name}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(
+            String.format(
+                Locale.US,
+                "Today the Sun is %s away: a magnitude %.1f star at RA %s, Dec %s, opposite to where we see %s.",
+                StarMath.formatDistance(sun.distPc), sun.apparentMag,
+                Viewpoint.formatRa(sun.raDeg), Viewpoint.formatDec(sun.decDeg), shorten(o.name, 24),
+            ),
+            fontSize = 15.sp,
+            color = Color.White,
+        )
+        if (rank > 0) {
+            Text(
+                String.format(Locale.US, "Brightest in this sky, of the stars within %.0f light years (the Sun is %s):",
+                    within * StarMath.LY_PER_PC, Viewpoint.ordinal(rank)),
+                fontSize = 14.sp,
+                color = Color(1f, 0.90f, 0.70f),
+            )
+        }
+        sky.take(5).forEach {
+            Text(
+                String.format(Locale.US, "%s  ·  magnitude %.1f", shorten(it.name, 28), it.apparentMag),
+                fontSize = 14.sp,
+                fontWeight = if (it.star == null) FontWeight.Bold else FontWeight.Normal,
+                color = Color.White,
+            )
+        }
+        Button(onClick = { goHome(state) }) { Text("Back to the Sun") }
+    }
+}
+
 /** "Year 2026", or "38,000 years from now (year 40,026)", or "70,000 years ago". */
 internal fun timeHeadline(years: Double): String {
     if (abs(years) < 50.0) return "Today, $NOW_YEAR"
@@ -321,12 +399,19 @@ internal fun timeHeadline(years: Double): String {
     }
 }
 
-/** The floating label: name, distance and colour class, plus how far it is at the time shown. */
+/** The floating label: name, plus how far it is from the field's centre at the time shown. */
 @Composable
-private fun StarLabel(s: Star?, years: Double) {
+private fun StarLabel(s: Star?, years: Double, viewFrom: Star?) {
     if (s == null) return
     val c = StarMath.rgbFromTemperature(StarMath.temperatureFromBv(s.bv))
-    val d = if (abs(years) >= 1.0 && s.rvKnown) StarMath.norm(StarMath.positionAt(s.pos, s.vel, years)) else s.distPc
+    val moving = abs(years) >= 1.0 && s.rvKnown
+    val d = StarMath.norm(Viewpoint.relativePosition(s, viewFrom, if (moving) years else 0.0))
+    val words = when {
+        viewFrom != null && viewFrom == s -> "you are here"
+        viewFrom != null -> StarMath.formatDistance(d) + " from " + shorten(viewFrom.name, 16)
+        moving -> StarMath.formatDistance(d) + " then"
+        else -> StarMath.formatDistance(d) + " away"
+    }
     Column(
         modifier = Modifier
             .background(Color(0.03f, 0.04f, 0.09f, 0.84f), RoundedCornerShape(18.dp))
@@ -334,11 +419,7 @@ private fun StarLabel(s: Star?, years: Double) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(shorten(s.name, 30), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(c[0], c[1], c[2]))
-        Text(
-            StarMath.formatDistance(d) + if (abs(years) >= 1.0 && s.rvKnown) " then" else " away",
-            fontSize = 16.sp,
-            color = Color.White,
-        )
+        Text(words, fontSize = 16.sp, color = Color.White)
     }
 }
 
@@ -351,20 +432,22 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         Text("Starhold", fontSize = 28.sp, fontWeight = FontWeight.Bold)
         if (state.tourStep != null) {
             TourCard(state, scene)
+        } else if (state.viewFrom != null) {
+            ViewpointCard(state)
         } else {
             Text(
                 "The ${state.catalog.others.size} known stars within 25 parsecs (82 light years) of the Sun, " +
                     "placed in true 3D. The Milky Way's plane is level; the gold dots point to its centre.",
                 fontSize = 15.sp,
             )
-            Button(onClick = { startTour(state, scene) }) { Text("Take the 90-second tour") }
+            Button(onClick = { startTour(state, scene) }) { Text("Take the guided tour") }
         }
 
         HorizontalDivider()
         val s = state.selected
         if (s == null) {
             Text(
-                "Look at a star to light it up and tap to read about it. The yellow dot in the middle is the Sun. " +
+                "Look at a star to light it up and tap to read about it. The yellow dot is the Sun. " +
                     "Grab the base to turn the field; pinch with two hands to resize it.",
                 fontSize = 16.sp,
             )
@@ -379,20 +462,24 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
                 }
                 Button(onClick = { state.selected = null; state.followPath = false; scene.clearSelection() }) { Text("Clear") }
             }
+            if (s != state.viewFrom && Viewpoint.canStandAt(s, state.catalog.rangePc)) {
+                Button(onClick = { stopTour(state); standAt(s, state) }) { Text("Stand here and look back at the Sun") }
+            }
         }
 
         HorizontalDivider()
         Text("How far to show", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppState.RANGES.forEach { (pc, label) ->
-                Button(onClick = { state.rangePc = pc }) {
+                Button(onClick = { state.chooseRange(pc) }) {
                     Text(if (state.rangePc == pc) "● $label" else label, fontSize = 15.sp)
                 }
             }
         }
         Text(
             "${state.visibleCount} stars shown. Rings: " +
-                StarMath.ringsLy(state.rangePc).joinToString(", ") { "${it.toInt()}" } + " light years.",
+                StarMath.ringsLy(state.rangePc).joinToString(", ") { "${it.toInt()}" } + " light years." +
+                (if (state.viewFrom != null) String.format(Locale.US, " The catalogue is complete to %.1f pc around here.", state.maxRangePc()) else ""),
             fontSize = 14.sp,
         )
         Button(onClick = openEncounters) { Text("Close encounters with the Sun") }
@@ -414,7 +501,8 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         HorizontalDivider()
         Text(
             "Stars move in straight lines at their catalogue velocities, which ignores the Galaxy's pull: good for " +
-                "a few hundred thousand years, rougher beyond. Data: HYG database v4 (CC BY-SA 4.0). " +
+                "a few hundred thousand years, rougher beyond. Brightness seen from another star uses each star's " +
+                "visual absolute magnitude and ignores dust. Data: HYG database v4 (CC BY-SA 4.0). " +
                 "Made with AI agents working for MV2, Munim, Inc. Code Apache-2.0.",
             fontSize = 12.sp,
         )
@@ -467,7 +555,7 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
             EncounterStore.encounters.getOrNull(i)?.let { showEncounter(it.star, state, scene) }
         }
         "encounters" -> openEncounters()
-        "range" -> c.arg.toDoubleOrNull()?.let { state.rangePc = it.coerceIn(2.0, 25.0) }
+        "range" -> c.arg.toDoubleOrNull()?.let { state.chooseRange(it.coerceIn(2.0, 25.0)) }
         "years" -> c.arg.toDoubleOrNull()?.let { state.travelTo(it) }
         "past" -> state.play(-1)
         "future" -> state.play(1)
@@ -478,6 +566,11 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
         "spin" -> state.autoSpin = c.arg != "off"
         "scale" -> c.arg.toFloatOrNull()?.let { scene.setFieldScale(it) }
         "clear" -> { state.selected = null; state.followPath = false; scene.clearSelection() }
+        // adb ... --es cmd stand --es arg "Rigil Kentaurus"; arg sun (or nothing) goes back to the Sun.
+        "stand" -> {
+            val target = if (c.arg.isBlank() || c.arg.equals("sun", ignoreCase = true)) null else state.catalog.byName(c.arg)
+            if (target == null) goHome(state) else standAt(target, state)
+        }
         // adb ... --es cmd tour [--es arg next|back|stop]; no arg starts it from the beginning.
         "tour" -> when (c.arg) {
             "stop" -> stopTour(state)
