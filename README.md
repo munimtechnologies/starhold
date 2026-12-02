@@ -10,7 +10,7 @@ about 1.3 million years from now. The app shows its own straight-line estimate f
 which can differ from that published value. And you can leave home: stand at a neighbouring star and see
 the Sun as one dot in its sky.
 
-Status: **v0.3, work in progress.** It is built from the same verified SDK patterns as
+Status: **v0.4, work in progress.** It is built from the same verified SDK patterns as
 [Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
 queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
 when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md).
@@ -58,6 +58,26 @@ when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md)
   beyond 25 pc are not in the catalogue.
 - **Works offline.** The catalogue is bundled at build time. The app asks for no permissions.
 
+## Drawing thousands of stars inside PICO's frame budget
+
+PICO's guideline for shared-space apps (the `spatial-sdk-guideline` skill in
+[PICO-Intelligent-Plugins](https://github.com/Pico-Developer/PICO-Intelligent-Plugins), reference
+`performance-budgets.md`) budgets about **30 active entities and 80 draw calls per frame** at 90 fps. Up to
+v0.3 Starhold drew every star in range as its own entity with its own collider and hover effect, plus
+another 103 entities for the galactic-plane ring and the pointer to the galactic centre (and 56 more for a
+star's path). At the full 25 pc range that is one draw call for every star in the catalogue, far over the
+budget. From v0.4 those dots are
+**GPU instances** (`ModelComponent.meshInstances` with a `MeshInstancesResource`). There is one batch per
+star colour (at most 20), and one each for the plane ring, the pointer and the path. The whole field then
+takes about 30 draw calls, and the time machine moves stars by updating instance transforms, not entities.
+Taps and gaze still work through a pool of 150 invisible tap targets. Every few hundred milliseconds the
+pool is given to the stars that look brightest from the centre of the field (the distance modulus from each
+star's absolute magnitude), and each target follows its star as time runs. At the 5 pc range every star on
+show has one. If instancing fails at runtime, the app falls back to one entity per dot by itself. The side
+window's footer says which mode is in use, and the `render` debug command switches between the two so frame
+time can be compared with `pico-cli perf`. The data report prints the cost of both modes for the real
+catalogue at each range.
+
 ## Build (headless, no Android Studio)
 
     ci/build-headless.sh        # SRC=<repo> OUT=<dir>: installs SDK + Gradle 8.10.2, downloads the HYG
@@ -65,7 +85,8 @@ when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md)
                                 # builds the APK, and writes build/starhold-data-report.txt
     ci/overlay-build.sh         # BASE_SHA=<commit> OVERLAY=<dir>: fetches this repo at a commit (codeload,
                                 # then the GitHub API, then git), lays a folder of changed files over it,
-                                # logs what changed, then runs the above
+                                # logs what changed, then runs the above; in a container under 2.9 GB it
+                                # shrinks Gradle's heap to 1152 MB, 1 worker
 
 You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
@@ -84,11 +105,14 @@ Unit tests (JVM, no device) cover:
   viewpoint, catalogue coverage, the ranking of a viewpoint's sky with same-system companions left out;
 - the guided tour: which stars each stop picks, the counts in its captions, the search for the first change
   of nearest star (checked against a hand-solved case), the stop that stands at another star, and the tour
-  player's clock, Next, Back and end.
+  player's clock, Next, Back and end;
+- the render plan: which stars get the tap targets (only those on show, brightest-looking first, unknown
+  brightness last, never more than the pool), and the per-frame cost of both render modes against PICO's
+  budget.
 
 A data test runs on the real bundled catalogue and writes the encounter list the app will show, the nearest
-star every 10,000 years, the Sun as seen from the ten nearest stars you can stand at, and the full tour
-exactly as the app will narrate it.
+star every 10,000 years, the Sun as seen from the ten nearest stars you can stand at, the full tour exactly
+as the app will narrate it, and the drawing cost of each range in both render modes.
 
 ## Test on the PICO Emulator
 
@@ -107,19 +131,26 @@ Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no 
 to a receiver declared in the manifest, so without it the commands are silently dropped. The emulator
 cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
 `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
-`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`, `stand <name>|sun`.
-Release builds ignore them.
+`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`, `stand <name>|sun`,
+`render entities|instanced`. Release builds ignore them.
 
 ## How it was made
 
 Starhold is made with AI agents (Claude) working for MV2 of Munim, Inc. The agents reuse the SDK calls
-already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples. They write the
-code and unit tests and build the APK in a sealed Linux container. Each iteration reads the compiler
-output and a `javap` dump of the SDK's real API, then fixes the code. No human has written or reviewed the
-code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
+already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples, and they review
+the code against PICO's own published agent guidelines (PICO-Intelligent-Plugins). They write the code and
+unit tests and build the APK in a sealed Linux container. Each iteration reads the compiler output and a
+`javap` dump of the SDK's real API, then fixes the code. No human has written or reviewed the code yet. The
+full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
 
 ## Changelog
 
+- **0.4.0** (2026-12-02, not yet built): stars, the galactic-plane ring, the galactic-centre pointer and a
+  star's path are drawn as GPU instances (one batch per star colour plus three), bringing a full 25 pc
+  field from one draw call per star to about 30 in all, inside PICO's shared-space budget; a pool of 150 invisible
+  tap targets follows the brightest-looking stars; automatic fallback to one entity per dot; `render`
+  debug command and a "Drawing:" footer line; drawing cost per range added to the data report; 5 new JVM
+  tests.
 - **0.3.0** (2026-12-02, not yet built): stand at another star (field re-centred on a neighbour, the Sun's
   magnitude and place in its sky, the brightest stars there, range capped to the catalogue's coverage,
   `stand` debug command); an eighth tour stop that stands at the nearest naked-eye star; the Sun seen from

@@ -1,6 +1,6 @@
 # Testing Starhold
 
-Status (2026-12-02): this is a draft of the testing instructions for judges. The app has **not yet
+Status (2026-12-02, v0.4): this is a draft of the testing instructions for judges. The app has **not yet
 compiled or run** on the PICO Emulator or a headset; its headless build is queued. Steps not yet checked on
 a real emulator are marked *(unverified)*. This file will be updated after the first green build and the
 first emulator run.
@@ -32,9 +32,10 @@ A volume of stars opens with a side window on its left and a time-machine toolba
 6. Press **Close encounters with the Sun**: a second window lists the stars that pass closest to the Sun.
    **Show me** sends the field to that moment and draws the star's path.
 7. Select a nearby star with a measured radial velocity (for example α Centauri A, which HYG names Rigil
-   Kentaurus; the data report prints the exact names) and press **Stand here and look back at the Sun**. The field re-centres on that star. The Sun
-   becomes a yellow dot among the others, and the side window gives its magnitude and place in that sky,
-   with the brightest stars seen from there. **Back to the Sun** returns home.
+   Kentaurus; the data report prints the exact names) and press **Stand here and look back at the Sun**. The
+   field re-centres on that star. The Sun becomes a yellow dot among the others, and the side window gives
+   its magnitude and place in that sky, with the brightest stars seen from there. **Back to the Sun**
+   returns home.
 
 ## Scripted run (emulator, no hand input)
 
@@ -54,6 +55,27 @@ receiver declared in the manifest, so without it the commands are silently dropp
 
 The full list is in the README. Release builds ignore these commands.
 
+## Frame budget: compare the two render modes
+
+From v0.4 the stars and the dotted decorations are GPU instances: about 30 draw calls for the full 25 pc
+field instead of one per star (see the README, "Drawing thousands of stars inside PICO's frame budget").
+The side window's last lines say which mode is in use, for example
+`Drawing: GPU instances: <N> stars in <C> colour batches, 2 other batches, 150 tap targets`, and the same
+line is logged at start (`adb logcat -s Starhold StarScene`). *(unverified)*
+
+    pico-cli perf live                             # watch frame time while you switch
+    $A --es cmd range --es arg 25
+    $A --es cmd future                             # every star moves each frame
+    $A --es cmd render --es arg entities           # one entity per dot, as in v0.3
+    $A --es cmd render --es arg instanced          # back to GPU instances
+
+If instancing is not available on a device, the app switches to one entity per dot by itself and logs
+`GPU instancing failed (...)`. Things to watch on the first emulator run *(unverified)*: stars still move
+smoothly with the time machine in instanced mode; the hover highlight appears when looking at a star (in
+instanced mode it comes from an invisible tap target, which may or may not show the system highlight);
+tapping a dim red dwarf at the 10 or 25 pc range may hit nothing, because only the 150 brightest-looking
+stars on show carry a tap target (at 5 pc every star has one; the data report gives the counts).
+
 ## Build it yourself
 
     BASE_SHA=<commit> ci/overlay-build.sh     # or, on a full checkout:
@@ -62,8 +84,8 @@ The full list is in the README. Release builds ignore these commands.
 This needs only a JDK 17 and network access. The script installs the Android SDK and Gradle, downloads the
 HYG database, cuts it to 25 pc, runs the unit tests and builds the APK. The unit tests also write
 `starhold-data-report.txt`, which holds the catalogue counts, the encounter list, the nearest star over
-time, the Sun as seen from the ten nearest stars you can stand at, and the guided tour's narration, word for
-word as the app shows it.
+time, the Sun as seen from the ten nearest stars you can stand at, the guided tour's narration, word for
+word as the app shows it, and the drawing cost of each range in both render modes.
 
 ## Known limits
 
@@ -75,5 +97,7 @@ word as the app shows it.
   bright stars beyond 25 pc (Canopus, Rigel) are not in the catalogue and are not ranked.
 - Members of the same multiple system (closer than 0.02 pc in the catalogue) are not ranked in each
   other's skies, because their catalogue separations are not reliable at that scale.
+- In instanced mode, when more than 150 stars are on show, only the 150 that look brightest from the
+  centre can be tapped; switch to the 5 pc range to reach the faint ones nearby.
 - Made with AI agents working for MV2 of Munim, Inc. (see docs/agentic-workflow.md). No human has reviewed
   the code yet.

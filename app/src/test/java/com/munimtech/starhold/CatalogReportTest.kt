@@ -6,6 +6,7 @@ import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.astro.Viewpoint
 import com.munimtech.starhold.data.StarCatalog
 import com.munimtech.starhold.data.StarCsv
+import com.munimtech.starhold.scene.RenderPlan
 import com.munimtech.starhold.tour.TourScript
 import java.io.File
 import java.util.Locale
@@ -17,8 +18,8 @@ import org.junit.Test
  * Runs only when the build has bundled the real catalogue (ci/build-headless.sh does). Checks it parsed sanely
  * and writes build/starhold-data-report.txt: counts, the nearest stars, the encounter list the app will show,
  * the nearest star to the Sun every 10,000 years from 100,000 years ago to 100,000 years ahead, the Sun as
- * seen from the nearest stars you can stand at, and the guided tour exactly as the app will narrate it (it
- * doubles as the demo video script).
+ * seen from the nearest stars you can stand at, the guided tour exactly as the app will narrate it (it
+ * doubles as the demo video script), and what drawing the field costs per frame in each render mode.
  */
 class CatalogReportTest {
     @Test
@@ -100,6 +101,46 @@ class CatalogReportTest {
             )
             line("     -> " + what.joinToString(", "))
         }
+        line("")
+
+        // Drawing cost per frame for each range, seen from the Sun today, with a selected star's path shown.
+        line(
+            "drawing cost per frame vs PICO's shared-space guideline (~${RenderPlan.SHARED_SPACE_ENTITY_BUDGET} active " +
+                "entities, ~${RenderPlan.SHARED_SPACE_DRAW_CALL_BUDGET} draw calls), path shown:"
+        )
+        var fullField = RenderPlan.instancedMode(0, 0)
+        for (range in listOf(5.0, 10.0, 25.0)) {
+            val inRange = cat.others.filter { it.distPc <= range }
+            val colours = inRange.map {
+                StarMath.colourBucket(StarMath.temperatureFromBv(it.bv), RenderPlan.COLOUR_BUCKETS)
+            }.distinct().size
+            val e = RenderPlan.entityMode(inRange.size, pathShown = true)
+            val i = RenderPlan.instancedMode(inRange.size, colourBatches = colours, pathShown = true)
+            if (range == 25.0) fullField = i
+            line(
+                String.format(
+                    Locale.US,
+                    "  %4.0f pc %5d stars: one entity each -> %5d entities, %5d draw calls, %5d colliders; " +
+                        "GPU instances (%2d colours) -> %3d entities, %2d draw calls, %3d colliders",
+                    range, inRange.size, e.entities, e.drawCalls, e.colliders, colours, i.entities, i.drawCalls, i.colliders,
+                )
+            )
+        }
+        val tapped = RenderPlan.pickTargets(
+            BooleanArray(cat.others.size) { true },
+            DoubleArray(cat.others.size) { RenderPlan.apparentMag(cat.others[it].absMag, cat.others[it].distPc) },
+            RenderPlan.PICK_POOL,
+        )
+        val faintest = tapped.lastOrNull()?.let { RenderPlan.apparentMag(cat.others[it].absMag, cat.others[it].distPc) }
+        line(
+            String.format(
+                Locale.US,
+                "  at 25 pc the %d tap targets cover every star down to apparent magnitude %.2f seen from the Sun; " +
+                    "every star on show has one when %d or fewer are on show (5 pc: %d, 10 pc: %d)",
+                tapped.size, faintest ?: Double.NaN, RenderPlan.PICK_POOL,
+                cat.others.count { it.distPc <= 5.0 }, cat.others.count { it.distPc <= 10.0 },
+            )
+        )
         File("build").mkdirs()
         File("build/starhold-data-report.txt").writeText(sb.toString())
 
@@ -107,5 +148,9 @@ class CatalogReportTest {
         val nearest = cat.others.minByOrNull { it.distPc }!!
         assertTrue("nearest star is ${nearest.name} at ${nearest.distPc} pc", nearest.distPc < 1.5)
         assertTrue("tour has only ${tour.size} stops", tour.size >= 5)
+        assertTrue(
+            "instanced full field needs ${fullField.drawCalls} draw calls",
+            fullField.drawCalls <= RenderPlan.SHARED_SPACE_DRAW_CALL_BUDGET,
+        )
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,8 @@ fun FieldScreen(modifier: Modifier = Modifier) {
     val catalog = remember { StarRepository.loadBundled(context) }
     val state = remember { AppState(catalog) }
     val scene = remember { StarScene() }
+    // How the dots are drawn right now (GPU instances or one entity each), shown in the side window's footer.
+    val renderInfo = remember { mutableStateOf("") }
 
     val labelPanel = attachmentPanelComponent(size = panelSize(400.dp, 120.dp)) {
         StarLabel(state.selected, state.shownYears, state.viewFrom)
@@ -112,6 +115,7 @@ fun FieldScreen(modifier: Modifier = Modifier) {
         var last = System.nanoTime()
         var sincePublish = 0.0
         var lastYears = Double.NaN
+        var frames = 0
         while (isActive) {
             delay(33)
             val now = System.nanoTime()
@@ -128,6 +132,12 @@ fun FieldScreen(modifier: Modifier = Modifier) {
             if (y != lastYears) {
                 scene.setYears(y)
                 lastYears = y
+            }
+            // Re-aim the tap targets at the stars now on show (instanced drawing; throttled inside).
+            scene.frame()
+            if (++frames % 30 == 0) {
+                val info = scene.renderSummary()
+                if (info != renderInfo.value) renderInfo.value = info
             }
             sincePublish += dt
             if (sincePublish >= 0.2) {
@@ -184,11 +194,12 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                 scene.attachLabel(labelPanel)
                 content.addEntity(scene.root)
                 content.addEntity(scene.pedestal)
+                Log.i("Starhold", "scene ready: ${scene.renderSummary()}")
             },
         )
     }
 
-    Subwindow { SidePanel(state, scene, openEncounters) }
+    Subwindow { SidePanel(state, scene, openEncounters, renderInfo.value) }
 
     // cornerSize picks the basic Toolbar overload (the segmented overload also takes a single content lambda).
     Toolbar(cornerSize = ToolbarDefaults.CornerRadius) {
@@ -424,7 +435,7 @@ private fun StarLabel(s: Star?, years: Double, viewFrom: Star?) {
 }
 
 @Composable
-private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> Unit) {
+private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> Unit, renderInfo: String) {
     Column(
         modifier = Modifier.width(460.dp).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -499,6 +510,7 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         }
 
         HorizontalDivider()
+        if (renderInfo.isNotEmpty()) Text("Drawing: $renderInfo", fontSize = 12.sp, color = Color(0.70f, 0.76f, 0.85f, 1f))
         Text(
             "Stars move in straight lines at their catalogue velocities, which ignores the Galaxy's pull: good for " +
                 "a few hundred thousand years, rougher beyond. Brightness seen from another star uses each star's " +
@@ -577,6 +589,12 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
             "next" -> tourMove(state, scene, forward = true)
             "back" -> tourMove(state, scene, forward = false)
             else -> startTour(state, scene)
+        }
+        // --es arg entities|instanced: draw the dots as one entity each (v0.3) or as GPU instances (v0.4 default),
+        // to compare frame time with `pico-cli perf` on the same scene. Logs the mode actually in use.
+        "render" -> {
+            scene.setInstanced(c.arg != "entities")
+            Log.i("Starhold", "render: ${scene.renderSummary()}")
         }
     }
 }
