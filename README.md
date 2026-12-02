@@ -9,7 +9,7 @@ that are heading our way, such as Gliese 710, which Gaia-based studies place wit
 about 1.3 million years from now. The app shows its own straight-line estimate from the bundled catalogue,
 which can differ from that published value.
 
-Status: **v0.1, work in progress.** It is built from the same verified SDK patterns as
+Status: **v0.2, work in progress.** It is built from the same verified SDK patterns as
 [Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
 queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
 when it has.
@@ -21,6 +21,13 @@ when it has.
   the Sun yellow-white, Sirius blue-white). Size grows gently with luminosity, so the faint red dwarfs, three
   in every four of our neighbours, stay visible. Light-year rings give the scale. A ring of dots marks the
   galactic plane, and a short gold pointer shows the way to the centre of the Milky Way.
+- **A 90-second guided tour.** Seven stops, built from the bundled catalogue when you start it, so every
+  number in a caption is the app's own data: the neighbourhood, the nearest star, how many neighbours are
+  red dwarfs and how many are too faint to see, the brightest star in our sky, the first moment a different
+  star becomes the Sun's nearest neighbour, the closest straight-line pass of any star in the field, and a
+  hand-back. Each stop selects the star, turns the field to face it, sets the range and glides the time
+  machine; captions sit at the top of the side window with Back, Next and End tour. Tapping any star ends
+  the tour and hands control to you. The tour doubles as the script of the demo video.
 - **Three ranges.** 5 pc (the nearest few dozen stars, spread out so you can tell them apart), 10 pc, or
   the full 25 pc.
 - **Hands and eyes.** Look at a star and it lights up (system hover effect). Tap it, and a label floats
@@ -46,6 +53,8 @@ when it has.
     ci/build-headless.sh        # SRC=<repo> OUT=<dir>: installs SDK + Gradle 8.10.2, downloads the HYG
                                 # database, cuts it to 25 pc (ci/HygSubset.java), runs unit tests,
                                 # builds the APK, and writes build/starhold-data-report.txt
+    ci/overlay-build.sh         # BASE_SHA=<commit> OVERLAY=<dir>: fetches this repo at a commit, lays a
+                                # folder of changed files over it, logs what changed, then runs the above
 
 You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
@@ -58,21 +67,26 @@ Unit tests (JVM, no device) cover:
 - closest-approach maths, the time slider mapping, and colour from B-V via temperature;
 - dot sizes, the wording of times and distances, rings and path sampling, and spectral classes;
 - HYG CSV parsing (quoted fields, the 100,000 pc placeholder, names from Bayer letters and Gliese numbers);
-- the encounter search.
+- the encounter search;
+- the guided tour: which stars each stop picks, the counts in its captions, the search for the first change
+  of nearest star (checked against a hand-solved case), and the tour player's clock, Next, Back and end.
 
-A data test runs on the real bundled catalogue and writes the encounter list the app will show.
+A data test runs on the real bundled catalogue and writes the encounter list the app will show, the nearest
+star every 10,000 years, and the full tour exactly as the app will narrate it.
 
 ## Test on the PICO Emulator
 
     pico-cli app install app/build/outputs/apk/debug/app-debug.apk
+    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd tour
     adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd range --es arg 5
     adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounters
     adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
     adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd future
 
-The emulator cannot script hand input, so debug builds accept these commands: `select <name>`,
-`encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`, `now`,
-`path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`. Release builds ignore them.
+The emulator cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
+`select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
+`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`. Release builds ignore
+them.
 
 ## How it was made
 
@@ -80,10 +94,13 @@ Starhold is made with AI agents (Claude) working for MV2 of Munim, Inc. The agen
 already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples. They write the
 code and unit tests and build the APK in a sealed Linux container. Each iteration reads the compiler
 output and a `javap` dump of the SDK's real API, then fixes the code. No human has written or reviewed the
-code yet.
+code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
 
 ## Changelog
 
+- **0.2.0** (2026-12-02, not yet built): guided tour (seven stops generated from the catalogue, caption
+  card with Back/Next/End, Tour button on the Toolbar, `tour` debug command), the tour script added to the
+  data report, overlay builds (`ci/overlay-build.sh`), 8 more JVM tests.
 - **0.1.0** (2026-12-02): first version. Star volume, three ranges, star cards, floating label, time
   machine, close-encounters window with a distance plot, path display, debug commands, and 23 JVM unit
   tests plus a data report.

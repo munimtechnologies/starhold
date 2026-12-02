@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,9 @@ import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarRepository
 import com.munimtech.starhold.scene.StarScene
+import com.munimtech.starhold.tour.TourPlayer
+import com.munimtech.starhold.tour.TourScript
+import com.munimtech.starhold.tour.TourStep
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.HorizontalDivider
 import com.pico.spatial.ui.design.Slider
@@ -58,8 +62,8 @@ private val NOW_YEAR: Int = Year.now().value
 
 /**
  * The star volume: the 3D field (SpatialView) with a floating label on the selected star, a side Subwindow
- * with the star card and view controls, and a bottom Toolbar with the time machine. The list of close
- * encounters opens in its own window (EncounterWindow), which the user can place beside the field.
+ * with the star card, the guided tour and view controls, and a bottom Toolbar with the time machine. The list
+ * of close encounters opens in its own window (EncounterWindow), which the user can place beside the field.
  */
 @Composable
 fun FieldScreen(modifier: Modifier = Modifier) {
@@ -90,6 +94,7 @@ fun FieldScreen(modifier: Modifier = Modifier) {
     // The encounters window asked to see a star at its closest approach.
     LaunchedEffect(EncounterStore.requestToken) {
         val s = EncounterStore.requested ?: return@LaunchedEffect
+        stopTour(state)
         showEncounter(s, state, scene)
     }
 
@@ -103,6 +108,11 @@ fun FieldScreen(modifier: Modifier = Modifier) {
             val now = System.nanoTime()
             val dt = (now - last) / 1e9
             last = now
+            state.tour?.let { p ->
+                val step = p.tick(dt)
+                if (step != null) showTourStep(step, p, state, scene)
+                if (!p.running) stopTour(state)
+            }
             state.tick(dt)
             scene.setRotation(state.yaw, state.pitch)
             val y = state.years()
@@ -133,9 +143,12 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                         val e = v.targetEntity ?: return@detectSpatialTapGesture
                         val s = scene.starOf(e)
                         if (s != null) {
+                            // Tapping a star means the user has taken over: the tour steps aside.
+                            stopTour(state)
                             scene.select(s)
                             state.selected = s
                         } else if (scene.isSunEntity(e)) {
+                            stopTour(state)
                             scene.clearSelection()
                             state.selected = null
                         }
@@ -194,6 +207,9 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                     Text("Nearest star: ${n.star.name}, ${StarMath.formatDistance(n.distPc)}", fontSize = 14.sp)
                 }
             }
+            Button(onClick = { if (state.tourStep == null) startTour(state, scene) else stopTour(state) }) {
+                Text(if (state.tourStep == null) "Tour" else "End tour")
+            }
         }
     }
 }
@@ -206,6 +222,90 @@ private fun showEncounter(s: Star, state: AppState, scene: StarScene) {
     state.rangePc = if (a.distPc < 4.0 && StarMath.norm(s.pos) < 9.0) 10.0 else 25.0
     state.travelTo(a.years)
     state.facePoint(StarMath.positionAt(s.pos, s.vel, a.years))
+}
+
+// ------------------------------------------------------------------ guided tour
+
+/** Builds the tour from the catalogue (captions carry the app's own numbers) and shows its first stop. */
+private fun startTour(state: AppState, scene: StarScene) {
+    val encounters = EncounterStore.encounters.ifEmpty { Encounters.find(state.catalog.others) }
+    val player = TourPlayer(TourScript.build(state.catalog, encounters))
+    val first = player.start()
+    if (first == null) {
+        stopTour(state)
+        return
+    }
+    state.tour = player
+    state.tourSize = player.size
+    showTourStep(first, player, state, scene)
+}
+
+private fun stopTour(state: AppState) {
+    state.tour?.stop()
+    state.tour = null
+    state.tourStep = null
+    state.tourProgress = 0f
+}
+
+private fun tourMove(state: AppState, scene: StarScene, forward: Boolean) {
+    val p = state.tour ?: return
+    val step = if (forward) p.next() else p.previous()
+    if (step == null) stopTour(state) else showTourStep(step, p, state, scene)
+}
+
+/** Applies one stop: selection, range, time, path, facing and spin, then shows its caption. */
+private fun showTourStep(step: TourStep, player: TourPlayer, state: AppState, scene: StarScene) {
+    if (step.clearSelection) {
+        state.selected = null
+        scene.clearSelection()
+    }
+    step.select?.let {
+        scene.select(it)
+        state.selected = it
+    }
+    state.followPath = step.showPath && state.selected != null
+    step.rangePc?.let { state.rangePc = it }
+    step.years?.let { state.travelTo(it) }
+    step.face?.let { state.facePoint(it) }
+    step.spin?.let { state.autoSpin = it }
+    state.tourStep = step
+    state.tourIndex = player.index
+    state.tourProgress = 0f
+}
+
+/** The caption card of the running tour, at the top of the side panel. */
+@Composable
+private fun TourCard(state: AppState, scene: StarScene) {
+    val step = state.tourStep ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0.10f, 0.13f, 0.25f, 0.92f), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Tour · ${state.tourIndex + 1} of ${state.tourSize}", fontSize = 13.sp, color = Color(0.70f, 0.80f, 1.0f))
+        Text(step.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(step.body, fontSize = 16.sp, color = Color.White)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(Color(1f, 1f, 1f, 0.15f), RoundedCornerShape(2.dp)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(state.tourProgress.coerceIn(0.01f, 1f))
+                    .height(4.dp)
+                    .background(Color(0.55f, 0.70f, 1.0f, 1f), RoundedCornerShape(2.dp)),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { tourMove(state, scene, forward = false) }) { Text("Back") }
+            Button(onClick = { tourMove(state, scene, forward = true) }) { Text("Next") }
+            Button(onClick = { stopTour(state) }) { Text("End tour") }
+        }
+    }
 }
 
 /** "Year 2026", or "38,000 years from now (year 40,026)", or "70,000 years ago". */
@@ -249,11 +349,16 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Starhold", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "The ${state.catalog.others.size} known stars within 25 parsecs (82 light years) of the Sun, " +
-                "placed in true 3D. The Milky Way's plane is level; the gold dots point to its centre.",
-            fontSize = 15.sp,
-        )
+        if (state.tourStep != null) {
+            TourCard(state, scene)
+        } else {
+            Text(
+                "The ${state.catalog.others.size} known stars within 25 parsecs (82 light years) of the Sun, " +
+                    "placed in true 3D. The Milky Way's plane is level; the gold dots point to its centre.",
+                fontSize = 15.sp,
+            )
+            Button(onClick = { startTour(state, scene) }) { Text("Take the 90-second tour") }
+        }
 
         HorizontalDivider()
         val s = state.selected
@@ -270,7 +375,7 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
                     Text(if (state.followPath) "Hide its path" else "Show its path")
                 }
                 if (s.rvKnown) {
-                    Button(onClick = { showEncounter(s, state, scene) }) { Text("Go to its closest pass") }
+                    Button(onClick = { stopTour(state); showEncounter(s, state, scene) }) { Text("Go to its closest pass") }
                 }
                 Button(onClick = { state.selected = null; state.followPath = false; scene.clearSelection() }) { Text("Clear") }
             }
@@ -373,6 +478,13 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
         "spin" -> state.autoSpin = c.arg != "off"
         "scale" -> c.arg.toFloatOrNull()?.let { scene.setFieldScale(it) }
         "clear" -> { state.selected = null; state.followPath = false; scene.clearSelection() }
+        // adb ... --es cmd tour [--es arg next|back|stop]; no arg starts it from the beginning.
+        "tour" -> when (c.arg) {
+            "stop" -> stopTour(state)
+            "next" -> tourMove(state, scene, forward = true)
+            "back" -> tourMove(state, scene, forward = false)
+            else -> startTour(state, scene)
+        }
     }
 }
 

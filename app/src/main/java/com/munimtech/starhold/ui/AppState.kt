@@ -9,6 +9,8 @@ import com.munimtech.starhold.astro.Nearest
 import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarCatalog
+import com.munimtech.starhold.tour.TourPlayer
+import com.munimtech.starhold.tour.TourStep
 
 /**
  * All state of the star volume. Fields the panels show are Compose state; the per-frame animation fields
@@ -32,6 +34,13 @@ class AppState(val catalog: StarCatalog) {
     var shownYears by mutableStateOf(0.0)
     var nearest by mutableStateOf<Nearest?>(Encounters.nearestAt(catalog.others, 0.0))
     var visibleCount by mutableStateOf(0)
+
+    // ---- guided tour (the player is plain; what the panels show is Compose state)
+    var tour: TourPlayer? = null
+    var tourStep by mutableStateOf<TourStep?>(null)
+    var tourIndex by mutableStateOf(0)
+    var tourSize by mutableStateOf(0)
+    var tourProgress by mutableStateOf(0f)
 
     // ---- animation (not Compose state)
     var yaw = 0.0
@@ -117,6 +126,8 @@ class AppState(val catalog: StarCatalog) {
             shownYears = y
             nearest = Encounters.nearestAt(catalog.others, y)
         }
+        val p = tour?.progress()?.toFloat() ?: 0f
+        if (tourProgress != p) tourProgress = p
     }
 
     companion object {
