@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright 2026 Munim, Inc. Licensed under the Apache License, Version 2.0 (Apache-2.0). -->
+<resources>
+    <!-- Night-sky indigo behind the icon's star field. -->
+    <color name="ic_launcher_background">#080B1E</color>
+</resources>

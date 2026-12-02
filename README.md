@@ -1,2 +1,100 @@
-# starhold
-The Sun's neighbourhood in your hands on PICO OS 6: every star within 25 parsecs at its true 3D position, a time machine that moves them two million years either way, and the stars that pass closest to the Sun. Kotlin, PICO Spatial SDK 6.3.4. Apache-2.0. Made with AI agents.
+# Starhold
+
+A PICO OS 6 spatial app (Kotlin, PICO Spatial SDK 6.3.4) that puts the Sun's neighbourhood on your desk:
+every catalogued star within 25 parsecs (82 light years), at its true position in 3D, coloured by its
+temperature and sized by its brightness, with the Milky Way's plane laid level. Then it adds time. Pull the
+time machine forward or back up to two million years and each star moves along its measured velocity. You
+can watch the title of nearest star pass from Proxima Centauri to the next holder. You can also follow stars
+that are heading our way, such as Gliese 710, which Gaia-based studies place within about 0.05 pc of the Sun
+about 1.3 million years from now. The app shows its own straight-line estimate from the bundled catalogue,
+which can differ from that published value.
+
+Status: **v0.1, work in progress.** It is built from the same verified SDK patterns as
+[Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
+queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
+when it has.
+
+## What it does
+
+- **A volume you can hold.** The field is a volumetric WindowContainer with the Sun at the centre. Each
+  star is a glowing dot at its real position. Colour comes from its B-V colour index (red dwarfs orange-red,
+  the Sun yellow-white, Sirius blue-white). Size grows gently with luminosity, so the faint red dwarfs, three
+  in every four of our neighbours, stay visible. Light-year rings give the scale. A ring of dots marks the
+  galactic plane, and a short gold pointer shows the way to the centre of the Milky Way.
+- **Three ranges.** 5 pc (the nearest few dozen stars, spread out so you can tell them apart), 10 pc, or
+  the full 25 pc.
+- **Hands and eyes.** Look at a star and it lights up (system hover effect). Tap it, and a label floats
+  above it, turned towards you. The side window shows its name and catalogue numbers, its distance, the year
+  its light set out ("The light reaching you now left it in 2017"), its spectral type in plain words, how
+  bright it is compared with the Sun, how fast it moves, and when it comes closest to us. Grab the base to
+  turn the field, and pinch with two hands to resize it.
+- **Time machine** (the Toolbar). Play into the past or the future, or drag the slider. The slider is cubic,
+  so the first few hundred thousand years get most of its travel. The headline reads like
+  "38,000 years from now (year 40,026)" and names the nearest star to the Sun at that moment.
+- **Close encounters window** (a second WindowContainer). This lists the stars in the field whose
+  straight-line paths bring them within 3 pc of the Sun in the next or past two million years, nearest
+  first. "Show me" sends the volume to the star's closest pass and draws its path, with the closest point
+  marked. Below the list, a plot shows the selected star's distance from the Sun over time.
+- **Honest about what is known.** Stars without a measured radial velocity have no known motion towards
+  or away from us. They are hidden when you leave the present unless you choose to keep them. Paths are
+  straight lines, which ignores the Galaxy's gravity. That is good for a few hundred thousand years and
+  rougher beyond, and the app says so.
+- **Works offline.** The catalogue is bundled at build time. The app asks for no permissions.
+
+## Build (headless, no Android Studio)
+
+    ci/build-headless.sh        # SRC=<repo> OUT=<dir>: installs SDK + Gradle 8.10.2, downloads the HYG
+                                # database, cuts it to 25 pc (ci/HygSubset.java), runs unit tests,
+                                # builds the APK, and writes build/starhold-data-report.txt
+
+You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
+`app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
+then run `gradle :app:testDebugUnitTest :app:assembleDebug`. Toolchain versions match PICO's SpatialUI sample
+(AGP 8.8.2, Kotlin 2.0.0, SDK BOM 6.3.4). `-PspatialBom=6.2.8` builds against the previous SDK.
+
+Unit tests (JVM, no device) cover:
+- the equatorial-to-galactic frame change (the north galactic pole ends up straight up and the galactic
+  centre straight ahead), checked to be a proper rotation;
+- closest-approach maths, the time slider mapping, and colour from B-V via temperature;
+- dot sizes, the wording of times and distances, rings and path sampling, and spectral classes;
+- HYG CSV parsing (quoted fields, the 100,000 pc placeholder, names from Bayer letters and Gliese numbers);
+- the encounter search.
+
+A data test runs on the real bundled catalogue and writes the encounter list the app will show.
+
+## Test on the PICO Emulator
+
+    pico-cli app install app/build/outputs/apk/debug/app-debug.apk
+    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd range --es arg 5
+    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounters
+    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
+    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd future
+
+The emulator cannot script hand input, so debug builds accept these commands: `select <name>`,
+`encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`, `now`,
+`path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`. Release builds ignore them.
+
+## How it was made
+
+Starhold is made with AI agents (Claude) working for MV2 of Munim, Inc. The agents reuse the SDK calls
+already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples. They write the
+code and unit tests and build the APK in a sealed Linux container. Each iteration reads the compiler
+output and a `javap` dump of the SDK's real API, then fixes the code. No human has written or reviewed the
+code yet.
+
+## Changelog
+
+- **0.1.0** (2026-12-02): first version. Star volume, three ranges, star cards, floating label, time
+  machine, close-encounters window with a distance plot, path display, debug commands, and 23 JVM unit
+  tests plus a data report.
+
+## Data and licences
+
+- Code: Apache-2.0 (see LICENSE). Copyright 2026 Munim, Inc.
+- Star data: the [HYG database](https://codeberg.org/astronexus/hyg) by David Nash (astronexus), licensed
+  CC BY-SA 4.0. It combines the Hipparcos, Yale Bright Star and Gliese catalogues. The app bundles a
+  subset (stars within 25 pc and the columns it uses), which is shared under the same CC BY-SA 4.0 licence.
+  The subset is made at build time and is not stored in this repository.
+- PICO Spatial SDK: PICO's own terms. It is fetched at build time and not redistributed here.
+
+Contact: MV2, Munim, Inc., mv2@munimtech.com
