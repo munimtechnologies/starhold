@@ -10,7 +10,7 @@ The agents work in short sessions, and **a session has no shell**. They can read
 the web and fetch pages, but they cannot run Gradle, the Kotlin compiler, adb or the PICO Emulator. Code
 only runs when a session files a job for a **sealed build box**: a Linux container (Eclipse Temurin 17) that
 sees one folder, has network access, keeps a cache volume between jobs, and returns logs and files. Jobs
-wait in a queue shared with other work, so a build round trip takes hours, not seconds.
+wait in a queue shared with other work, so a build round trip takes hours or days, not seconds.
 
 That makes every build expensive, so the loop is designed to get as much out of each build as possible.
 
@@ -41,8 +41,11 @@ That makes every build expensive, so the loop is designed to get as much out of 
    are new or changed, and runs the normal build. The same changed files are committed to this repository,
    so what was built is always reproducible from a commit plus a listed overlay.
 6. **Script the emulator.** The PICO Emulator cannot script hand or eye input, so debug builds accept
-   broadcast commands (`adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd tour`). The same
-   commands drive automated checks and the demo recording; release builds ignore them.
+   broadcast commands
+   (`adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG --es cmd tour`).
+   The same commands drive automated checks and the demo recording; release builds ignore them. The `-p`
+   matters: since Android 8 a broadcast that names no package is not delivered to a receiver declared in
+   the manifest. Earlier versions of these instructions left it out (caught in review on 2026-12-02).
 
 ## Honest limits
 

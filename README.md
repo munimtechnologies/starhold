@@ -77,13 +77,16 @@ star every 10,000 years, and the full tour exactly as the app will narrate it.
 ## Test on the PICO Emulator
 
     pico-cli app install app/build/outputs/apk/debug/app-debug.apk
-    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd tour
-    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd range --es arg 5
-    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounters
-    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
-    adb shell am broadcast -a com.munimtech.starhold.DEBUG --es cmd future
+    A="adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG"
+    $A --es cmd tour
+    $A --es cmd range --es arg 5
+    $A --es cmd encounters
+    $A --es cmd encounter --es arg 1
+    $A --es cmd future
 
-The emulator cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
+Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no package is not delivered
+to a receiver declared in the manifest, so without it the commands are silently dropped. The emulator
+cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
 `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
 `now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`. Release builds ignore
 them.
@@ -98,6 +101,7 @@ code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-
 
 ## Changelog
 
+- **docs** (2026-12-02): emulator commands now name the package (`-p`); without it Android 8+ drops them.
 - **0.2.0** (2026-12-02, not yet built): guided tour (seven stops generated from the catalogue, caption
   card with Back/Next/End, Tour button on the Toolbar, `tour` debug command), the tour script added to the
   data report, overlay builds (`ci/overlay-build.sh`), 8 more JVM tests.
