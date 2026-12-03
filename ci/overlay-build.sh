@@ -2,13 +2,15 @@
 # Copyright 2026 Munim, Inc. Licensed under the Apache License, Version 2.0 (Apache-2.0).
 # Overlay build, used by the AI agents that develop Starhold: the sealed build box only sees a small folder of
 # changed files, so this script downloads the published repo at a pinned commit, lays the changed files over
-# it, records exactly what was overlaid, and then runs the normal headless build (ci/build-headless.sh).
+# it, applies an optional one-off patch script, records exactly what changed (and saves the changed source files
+# byte for byte, so they can be committed as built), and then runs the normal headless build (ci/build-headless.sh).
 #   BASE_REPO  owner/name on GitHub          (default munimtechnologies/starhold)
 #   BASE_SHA   commit the changes apply to    (default below; the commit the overlay was written against)
 #   OVERLAY    folder holding the changed files at their repo paths (default /work)
+#   OUT        where every report goes (default /out)
 set -u
 BASE_REPO=${BASE_REPO:-munimtechnologies/starhold}
-BASE_SHA=${BASE_SHA:-87bb3f1153e352523ff6582191aeb5433b92a65a}
+BASE_SHA=${BASE_SHA:-f81bdaa22fc69efd061fcf35bc9aaa1f86daa80e}
 OVERLAY=${OVERLAY:-/work}
 OUT=${OUT:-/out}
 mkdir -p "$OUT"
@@ -39,6 +41,8 @@ if [ "$RC" != "0" ] || [ ! -f /tmp/base/ci/build-headless.sh ]; then
   echo "RESULT base tree unavailable; nothing built" | tee -a "$REPORT" "$OUT/steps.txt"
   exit 0
 fi
+# A pristine copy, to diff against after the overlay and the patch.
+rm -rf /tmp/base-orig && cp -r /tmp/base /tmp/base-orig
 
 # Every overlaid file, marked new or changed against the base.
 ( cd "$OVERLAY" && find . -type f | sed 's#^\./##' | sort ) | while read -r F; do
@@ -50,6 +54,25 @@ fi
 done | tee -a "$REPORT"
 cp -r "$OVERLAY/." /tmp/base/
 echo "OVERLAY rc=$?" | tee -a "$REPORT"
+
+# One-off source patch: ci/overlay-patch.sh in the overlay runs inside the base tree (and is then removed from
+# it). It lets a small fix be built without copying a whole file by hand.
+if [ -f "$OVERLAY/ci/overlay-patch.sh" ]; then
+  sed 's/\r$//' "$OVERLAY/ci/overlay-patch.sh" > /tmp/overlay-patch.sh
+  ( cd /tmp/base && bash /tmp/overlay-patch.sh ) 2>&1 | tee -a "$REPORT"
+  rm -f /tmp/base/ci/overlay-patch.sh
+fi
+
+# Save every app source file the overlay or the patch changed under $OUT/src (exact bytes, as built), plus one
+# unified diff of the whole tree, so the change can be reviewed and committed exactly as it was compiled.
+( cd /tmp/base && find app -type f \( -name '*.kt' -o -name '*.kts' -o -name '*.xml' -o -name '*.pro' \) | sort ) | while read -r F; do
+  if [ ! -f "/tmp/base-orig/$F" ] || ! cmp -s "/tmp/base-orig/$F" "/tmp/base/$F"; then
+    mkdir -p "$OUT/src/$(dirname "$F")" && cp "/tmp/base/$F" "$OUT/src/$F" && echo "saved   src/$F"
+  fi
+done | tee -a "$REPORT"
+diff -ru /tmp/base-orig /tmp/base > "$OUT/overlay.diff" 2>&1
+echo "DIFF lines=$(wc -l < "$OUT/overlay.diff") (overlay.diff)" | tee -a "$REPORT"
+rm -rf /tmp/base-orig
 
 # The demo-video kit (ci/demo) needs an emulator to record, but its shot list, timing checks and caption file
 # can be tested here: a syntax check and a dry run that touches no device. Never fatal for the build.
@@ -64,6 +87,7 @@ if [ -f /tmp/base/ci/demo/record-demo.sh ]; then
     echo "== demo.srt"; cat /tmp/demo-dry/demo.srt 2>/dev/null
   } > "$OUT/demo-dryrun.txt" 2>&1
   echo "DEMO $(grep -E '^(SYNTAX|DRY RUN)' "$OUT/demo-dryrun.txt" | tr '\n' ' ')(demo-dryrun.txt)" | tee -a "$REPORT"
+  rm -rf /tmp/demo-dry
 fi
 
 # Fit Gradle to the container. The repo's gradle.properties asks for a 1.5 GB heap, which is right for a
@@ -77,8 +101,11 @@ if [ "$LIMIT_MB" -gt 0 ] && [ "$LIMIT_MB" -lt 2900 ]; then
 else
   echo "MEMORY limit=${LIMIT_MB}MB (0 = none found): gradle.properties unchanged" | tee -a "$REPORT"
 fi
+export GRADLE_OPTS="-Xmx128m -Xss1m"
 
 # Hand over to the normal build; it writes steps.txt, test results, the APK and the API dump to $OUT.
 sed 's/\r$//' /tmp/base/ci/build-headless.sh > /tmp/build-headless.sh
 SRC=/tmp/base OUT="$OUT" bash /tmp/build-headless.sh
+# Stop any Gradle daemon this build left behind, so the next build in the same box starts with its memory free.
+pkill -f GradleDaemon 2> /dev/null || true
 exit 0
