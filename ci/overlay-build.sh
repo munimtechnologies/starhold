@@ -8,7 +8,7 @@
 #   OVERLAY    folder holding the changed files at their repo paths (default /work)
 set -u
 BASE_REPO=${BASE_REPO:-munimtechnologies/starhold}
-BASE_SHA=${BASE_SHA:-db2b12fc57f1cf21a722f7d3bcbcd94c9893271c}
+BASE_SHA=${BASE_SHA:-33004795448401eff85d1b98e0b1d605ee371400}
 OVERLAY=${OVERLAY:-/work}
 OUT=${OUT:-/out}
 mkdir -p "$OUT"

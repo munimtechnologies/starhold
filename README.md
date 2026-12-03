@@ -8,9 +8,10 @@ can watch the title of nearest star pass from Proxima Centauri to the next holde
 that are heading our way, such as Gliese 710, which Gaia-based studies place within about 0.05 pc of the Sun
 about 1.3 million years from now. The app shows its own straight-line estimate from the bundled catalogue,
 which can differ from that published value. And you can leave home: stand at a neighbouring star and see
-the Sun as one dot in its sky.
+the Sun as one dot in its sky. As the years run, each star chimes from its own place in the field at the
+moment it passes closest, so the neighbourhood is something you hear as well as see.
 
-Status: **v0.4, work in progress.** It is built from the same verified SDK patterns as
+Status: **v0.5, work in progress.** It is built from the same verified SDK patterns as
 [Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
 queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
 when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md).
@@ -37,6 +38,15 @@ when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md)
   turns the field to face it, sets the range and glides the time machine; captions sit at the top of the
   side window with Back, Next and End tour. Tapping any star ends the tour and hands control to you. The
   tour doubles as the script of the demo video.
+- **The sound of passing stars.** While the time machine plays or glides, every star whose straight-line path
+  brings it within 3 pc of the centre rings a soft chime, from its own place in the field (spatial audio), at
+  the moment it passes closest. The pitch follows the star's temperature on the same scale as the dot
+  colours, so red dwarfs ring low and blue-white stars high; the volume follows how close the pass is, full
+  inside the Oort cloud. Running the clock forward from today plays the neighbourhood's next two million
+  years as a slow run of notes, and the tour's "closest call" stop lands on its chime. The chimes are
+  synthesised by the app (no audio files), a switch in the side window turns them off, and the data report
+  lists every cue the real catalogue produces. When you stand at another star the cues are recomputed for
+  passes by that star.
 - **Three ranges.** 5 pc (the nearest few dozen stars, spread out so you can tell them apart), 10 pc, or
   the full 25 pc.
 - **Hands and eyes.** Look at a star and it lights up (system hover effect). Tap it, and a label floats
@@ -52,10 +62,10 @@ when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md)
   first. "Show me" sends the volume to the star's closest pass and draws its path, with the closest point
   marked. Below the list, a plot shows the selected star's distance from the Sun over time.
 - **Honest about what is known.** Stars without a measured radial velocity have no known motion towards
-  or away from us. They are hidden when you leave the present unless you choose to keep them. Paths are
-  straight lines, which ignores the Galaxy's gravity. That is good for a few hundred thousand years and
-  rougher beyond, and the app says so. Brightness seen from another star ignores dust, and bright stars
-  beyond 25 pc are not in the catalogue.
+  or away from us. They are hidden when you leave the present unless you choose to keep them, and they never
+  chime. Paths are straight lines, which ignores the Galaxy's gravity. That is good for a few hundred
+  thousand years and rougher beyond, and the app says so. Brightness seen from another star ignores dust,
+  and bright stars beyond 25 pc are not in the catalogue.
 - **Works offline.** The catalogue is bundled at build time. The app asks for no permissions.
 
 ## Drawing thousands of stars inside PICO's frame budget
@@ -108,11 +118,17 @@ Unit tests (JVM, no device) cover:
   player's clock, Next, Back and end;
 - the render plan: which stars get the tap targets (only those on show, brightest-looking first, unknown
   brightness last, never more than the pool), and the per-frame cost of both render modes against PICO's
-  budget.
+  budget;
+- the sound: pitch bands that follow temperature on the colour scale (red low, blue high, equal musical
+  steps), volume by closeness of the pass, the synthesised chime's length, pitch and click-free ends, the
+  WAV header byte by byte, and the cue list on a hand-made neighbourhood (which stars sound, in time order;
+  no radial velocity, implausible speed, too far or out of range stay silent; the viewpoint star never
+  sounds), including how cues are picked up when the clock runs backwards or lands exactly on a pass.
 
 A data test runs on the real bundled catalogue and writes the encounter list the app will show, the nearest
 star every 10,000 years, the Sun as seen from the ten nearest stars you can stand at, the full tour exactly
-as the app will narrate it, and the drawing cost of each range in both render modes.
+as the app will narrate it, the drawing cost of each range in both render modes, and every sound cue (year,
+distance, star, pitch, volume) with how many chimes a forward play holds and its busiest second.
 
 ## Test on the PICO Emulator
 
@@ -131,8 +147,8 @@ Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no 
 to a receiver declared in the manifest, so without it the commands are silently dropped. The emulator
 cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
 `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
-`now`, `path on|off`, `unknown on|off`, `spin on|off`, `scale <0.5-1.8>`, `clear`, `stand <name>|sun`,
-`render entities|instanced`. Release builds ignore them.
+`now`, `path on|off`, `unknown on|off`, `spin on|off`, `sound on|off`, `scale <0.5-1.8>`, `clear`,
+`stand <name>|sun`, `render entities|instanced`. Release builds ignore them.
 
 ## How it was made
 
@@ -145,6 +161,12 @@ full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
 
 ## Changelog
 
+- **0.5.0** (2026-12-02, not yet built): the sound of passing stars. While the time machine runs, each star
+  chimes from its own place (spatial audio) as it passes within 3 pc of the centre, pitched by its
+  temperature on the dot-colour scale and louder the closer the pass; the chimes are synthesised in the app
+  (ported from Quakesphere's replay tones), work in both time directions and from any viewpoint, and stop on
+  any failure without affecting the rest of the app; a Sound switch and a `sound on|off` debug command; the
+  cue list, the chime count of a forward play and its busiest second added to the data report; 8 new JVM tests.
 - **0.4.0** (2026-12-02, not yet built): stars, the galactic-plane ring, the galactic-centre pointer and a
   star's path are drawn as GPU instances (one batch per star colour plus three), bringing a full 25 pc
   field from one draw call per star to about 30 in all, inside PICO's shared-space budget; a pool of 150 invisible
@@ -171,6 +193,7 @@ full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
   CC BY-SA 4.0. It combines the Hipparcos, Yale Bright Star and Gliese catalogues. The app bundles a
   subset (stars within 25 pc and the columns it uses), which is shared under the same CC BY-SA 4.0 licence.
   The subset is made at build time and is not stored in this repository.
+- Sound: synthesised by the app at first start (eight short WAV chimes in its cache); no third-party audio.
 - PICO Spatial SDK: PICO's own terms. It is fetched at build time and not redistributed here.
 
 Contact: MV2, Munim, Inc., mv2@munimtech.com

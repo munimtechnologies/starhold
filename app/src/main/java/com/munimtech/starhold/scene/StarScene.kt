@@ -1,9 +1,12 @@
 // Copyright 2026 Munim, Inc. Licensed under the Apache License, Version 2.0 (Apache-2.0).
 package com.munimtech.starhold.scene
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.astro.Viewpoint
+import com.munimtech.starhold.audio.Tones
 import com.munimtech.starhold.data.Star
 import com.pico.spatial.core.ecs.AttachmentPanelComponent
 import com.pico.spatial.core.ecs.CollisionComponent
@@ -13,7 +16,9 @@ import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.LookAtComponent
 import com.pico.spatial.core.ecs.LookAtForwardDirection
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.ObjectAudioComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.AudioResource
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
@@ -23,6 +28,7 @@ import com.pico.spatial.core.ecs.resource.ShapeResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -34,7 +40,8 @@ import kotlin.math.sin
  * glowing dot per nearby star (coloured by temperature, sized by luminosity), light-year rings, a ring of dots
  * marking the Milky Way's plane, a short line of dots pointing to the galactic centre, a selection halo with a
  * floating label, the selected star's straight-line path through time with its closest point to the centre,
- * and a pedestal the user grabs to turn the field. Every method must run on the main thread.
+ * a small pool of positional sound emitters (a star chimes from its own place as it passes closest), and a
+ * pedestal the user grabs to turn the field. Every method must run on the main thread.
  *
  * Two ways to draw the dots (see [RenderPlan]): GPU instances, one batch per star colour plus one each for the
  * plane, the pointer and the path, with a small pool of invisible tap targets on the brightest-looking stars
@@ -101,6 +108,11 @@ class StarScene {
 
     private val label = Entity().apply { setName("label") }
     private var labelAttached = false
+
+    private val emitters = ArrayList<Entity>()
+    private val tones = arrayOfNulls<AudioResource>(Tones.BANDS)
+    private var nextEmitter = 0
+    private var soundReady = false
 
     /** One dot layer per star colour bucket, and the three decoration layers; rebuilt when the mode changes. */
     private val starLayers = HashMap<Int, DotLayer>()
@@ -176,6 +188,14 @@ class StarScene {
 
         label.enabled = false
         root.addChild(label)
+
+        // Sound emitters: plain entities under the turning root, moved to a star's place just before it chimes.
+        repeat(RenderPlan.SOUND_POOL) { i ->
+            val e = Entity()
+            e.setName("sound:$i")
+            root.addChild(e)
+            emitters += e
+        }
 
         val stand = PhysicallyBasedMaterial.create().apply {
             setBaseColor(Color4(0.14f, 0.15f, 0.19f, 1f))
@@ -416,6 +436,49 @@ class StarScene {
             setOpacity(opacity)
             setPolygonFillMode(PolygonFillMode.LINE)
         }
+
+    // ---------------------------------------------------------------- sound
+
+    /**
+     * Writes the synthesised star chimes (one per temperature band) to the cache and loads them as audio
+     * resources. Any failure (missing codec, emulator without audio) just leaves the time machine silent.
+     */
+    fun loadSound(context: Context) {
+        try {
+            val dir = File(context.cacheDir, "tones").apply { mkdirs() }
+            for (b in 0 until Tones.BANDS) {
+                val f = File(dir, "star_$b.wav")
+                if (!f.exists() || f.length() <= 44L) f.writeBytes(Tones.wav(Tones.pluck(Tones.bandHz(b))))
+                tones[b] = AudioResource.load("star-band-$b", Uri.fromFile(f), context)
+            }
+            soundReady = true
+        } catch (t: Throwable) {
+            Log.w(TAG, "star chimes unavailable", t)
+            soundReady = false
+        }
+    }
+
+    /** True when the chimes loaded and nothing has failed since. */
+    val soundAvailable: Boolean get() = soundReady
+
+    /**
+     * Rings [s]'s chime from where it is in the field right now (spatial audio): pitch from its temperature,
+     * volume from how close its pass is ([distPc]).
+     */
+    fun playStar(s: Star, distPc: Double) {
+        if (!soundReady) return
+        val res = tones[Tones.band(StarMath.temperatureFromBv(s.bv))] ?: return
+        try {
+            val e = emitters[nextEmitter]
+            nextEmitter = (nextEmitter + 1) % emitters.size
+            e.components.set(ObjectAudioComponent(volume = Tones.volume(distPc)))
+            place(e, vec(Viewpoint.relativePosition(s, viewFrom, years), metresPerPc()))
+            e.playAudio(res)
+        } catch (t: Throwable) {
+            Log.w(TAG, "could not play a star chime; muting", t)
+            soundReady = false
+        }
+    }
 
     // ---------------------------------------------------------------- tap targets (instanced mode)
 

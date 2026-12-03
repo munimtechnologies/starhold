@@ -31,6 +31,8 @@ import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.SpectralClass
 import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.astro.Viewpoint
+import com.munimtech.starhold.audio.StarCue
+import com.munimtech.starhold.audio.StarCues
 import com.munimtech.starhold.data.Star
 import com.munimtech.starhold.data.StarRepository
 import com.munimtech.starhold.scene.StarScene
@@ -66,7 +68,8 @@ private val NOW_YEAR: Int = Year.now().value
  * The star volume: the 3D field (SpatialView) with a floating label on the selected star, a side Subwindow
  * with the star card, the guided tour and view controls, and a bottom Toolbar with the time machine. The list
  * of close encounters opens in its own window (EncounterWindow), which the user can place beside the field.
- * "Stand here" re-centres the field on another star, so the Sun becomes one dot in that star's sky.
+ * "Stand here" re-centres the field on another star, so the Sun becomes one dot in that star's sky. While the
+ * time machine runs, each star chimes from its own place as it passes closest to the centre.
  */
 @Composable
 fun FieldScreen(modifier: Modifier = Modifier) {
@@ -116,6 +119,14 @@ fun FieldScreen(modifier: Modifier = Modifier) {
         var sincePublish = 0.0
         var lastYears = Double.NaN
         var frames = 0
+        // Sound cues: every star's closest pass by the current viewpoint, in time order; rebuilt when the
+        // viewpoint changes. cueYears is where the cursor was last frame (NaN = nothing to compare with yet).
+        var cues: List<StarCue> = emptyList()
+        var cueTimes = DoubleArray(0)
+        var cueDists = DoubleArray(0)
+        var cueFrom: Star? = null
+        var cuesBuilt = false
+        var cueYears = Double.NaN
         while (isActive) {
             delay(33)
             val now = System.nanoTime()
@@ -126,13 +137,27 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                 if (step != null) showTourStep(step, p, state, scene)
                 if (!p.running) stopTour(state)
             }
-            state.tick(dt)
+            val moved = state.tick(dt)
             scene.setRotation(state.yaw, state.pitch)
             val y = state.years()
             if (y != lastYears) {
                 scene.setYears(y)
                 lastYears = y
             }
+            if (!cuesBuilt || cueFrom != state.viewFrom) {
+                cueFrom = state.viewFrom
+                cues = StarCues.build(catalog.others, cueFrom)
+                cueTimes = StarCues.times(cues)
+                cueDists = StarCues.distances(cues)
+                cuesBuilt = true
+                cueYears = y
+            }
+            // Each star the running clock carried past its closest approach this frame chimes from its own place.
+            if (moved && state.soundOn && !cueYears.isNaN()) {
+                val passed = StarCues.passed(cueTimes, cueYears, y)
+                for (i in StarCues.audible(passed, cueDists)) scene.playStar(cues[i].star, cues[i].distPc)
+            }
+            cueYears = y
             // Re-aim the tap targets at the stars now on show (instanced drawing; throttled inside).
             scene.frame()
             if (++frames % 30 == 0) {
@@ -192,9 +217,10 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                 scene.setStars(catalog.stars)
                 scene.setRange(state.rangePc)
                 scene.attachLabel(labelPanel)
+                scene.loadSound(context)
                 content.addEntity(scene.root)
                 content.addEntity(scene.pedestal)
-                Log.i("Starhold", "scene ready: ${scene.renderSummary()}")
+                Log.i("Starhold", "scene ready: ${scene.renderSummary()}; sound ${if (scene.soundAvailable) "on" else "unavailable"}")
             },
         )
     }
@@ -505,6 +531,14 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Switch(checked = state.soundOn, onCheckedChange = { state.soundOn = it })
+            Text(
+                "Sound: as time runs, each star chimes from its own place when it passes closest to the centre " +
+                    "(within 3 pc). Hotter stars ring higher, closer passes louder.",
+                fontSize = 14.sp,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Switch(checked = state.autoSpin, onCheckedChange = { state.autoSpin = it })
             Text("Slow spin", fontSize = 15.sp)
         }
@@ -576,6 +610,8 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
         "path" -> state.followPath = c.arg != "off"
         "unknown" -> state.showUnknownMotion = c.arg != "off"
         "spin" -> state.autoSpin = c.arg != "off"
+        // adb ... --es cmd sound --es arg off: silence the chimes (on by default).
+        "sound" -> state.soundOn = c.arg != "off"
         "scale" -> c.arg.toFloatOrNull()?.let { scene.setFieldScale(it) }
         "clear" -> { state.selected = null; state.followPath = false; scene.clearSelection() }
         // adb ... --es cmd stand --es arg "Rigil Kentaurus"; arg sun (or nothing) goes back to the Sun.

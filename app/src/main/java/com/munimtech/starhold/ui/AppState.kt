@@ -25,6 +25,9 @@ class AppState(val catalog: StarCatalog) {
     var showUnknownMotion by mutableStateOf(false)
     var followPath by mutableStateOf(false)
 
+    /** Chime from each star as it passes closest to the centre while the time machine runs. */
+    var soundOn by mutableStateOf(true)
+
     /** The star the field is centred on ("stand here"); null = the Sun. */
     var viewFrom by mutableStateOf<Star?>(null)
 
@@ -106,7 +109,10 @@ class AppState(val catalog: StarCatalog) {
         targetPitch = lat
     }
 
-    /** Advances animation by [dt] seconds. Returns true when the time slider moved. */
+    /**
+     * Advances animation by [dt] seconds. Returns true when the time slider moved by itself (playing or
+     * gliding), which is when passing stars sound; a slider dragged by hand is not reported here.
+     */
     fun tick(dt: Double): Boolean {
         if (autoSpin) yaw += SPIN_RAD_PER_S * dt
         targetYaw?.let { t ->

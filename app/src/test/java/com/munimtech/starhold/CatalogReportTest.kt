@@ -4,6 +4,8 @@ package com.munimtech.starhold
 import com.munimtech.starhold.astro.Encounters
 import com.munimtech.starhold.astro.StarMath
 import com.munimtech.starhold.astro.Viewpoint
+import com.munimtech.starhold.audio.StarCues
+import com.munimtech.starhold.audio.Tones
 import com.munimtech.starhold.data.StarCatalog
 import com.munimtech.starhold.data.StarCsv
 import com.munimtech.starhold.scene.RenderPlan
@@ -19,7 +21,8 @@ import org.junit.Test
  * and writes build/starhold-data-report.txt: counts, the nearest stars, the encounter list the app will show,
  * the nearest star to the Sun every 10,000 years from 100,000 years ago to 100,000 years ahead, the Sun as
  * seen from the nearest stars you can stand at, the guided tour exactly as the app will narrate it (it
- * doubles as the demo video script), and what drawing the field costs per frame in each render mode.
+ * doubles as the demo video script), what drawing the field costs per frame in each render mode, and the
+ * sound cues the time machine will play.
  */
 class CatalogReportTest {
     @Test
@@ -141,6 +144,44 @@ class CatalogReportTest {
                 cat.others.count { it.distPc <= 5.0 }, cat.others.count { it.distPc <= 10.0 },
             )
         )
+        line("")
+
+        // Sound: the chimes the time machine plays, one per star as it passes closest to the Sun.
+        val cues = StarCues.build(cat.others)
+        val bands = IntArray(Tones.BANDS)
+        cues.forEach { bands[Tones.band(StarMath.temperatureFromBv(it.star.bv))]++ }
+        line(
+            String.format(
+                Locale.US,
+                "sound cues from the Sun (closest passes within %.1f pc in +-%.0f Myr, stars with rv and a plausible speed): %d; " +
+                    "%d in the past, %d ahead; pitch bands (%.0f Hz low to %.0f Hz high): %s",
+                StarCues.MAX_CUE_DIST_PC, StarMath.MAX_YEARS / 1e6, cues.size,
+                cues.count { it.years < 0 }, cues.count { it.years >= 0 },
+                Tones.bandHz(0), Tones.bandHz(Tones.BANDS - 1), bands.joinToString("/"),
+            )
+        )
+        line("  in time order (year, distance, star, pitch, volume):")
+        cues.forEach {
+            val k = StarMath.temperatureFromBv(it.star.bv)
+            line(
+                String.format(
+                    Locale.US, "  %+12.0f yr  %6.3f pc  %-28s %5.0f K  %5.0f Hz  vol %.2f",
+                    it.years, it.distPc, it.star.name, k, Tones.bandHz(Tones.band(k)), Tones.volume(it.distPc),
+                )
+            )
+        }
+        // The chimes heard during the 40 s play from now to +2 Myr, and the busiest 1 s of it (3 at most sound per frame).
+        val ahead = cues.filter { it.years >= 0 }
+        var busiest = 0
+        for (c in ahead) {
+            // Years covered by one second of play around this cue: the slider is cubic in years.
+            val u = StarMath.sliderFromYears(c.years)
+            val lo = StarMath.yearsFromSlider(u - 0.5 / 40.0)
+            val hi = StarMath.yearsFromSlider(u + 0.5 / 40.0)
+            busiest = maxOf(busiest, ahead.count { it.years in lo..hi })
+        }
+        line("  playing forward from now: ${ahead.size} chimes in 40 s; busiest second holds $busiest")
+
         File("build").mkdirs()
         File("build/starhold-data-report.txt").writeText(sb.toString())
 
@@ -152,5 +193,9 @@ class CatalogReportTest {
             "instanced full field needs ${fullField.drawCalls} draw calls",
             fullField.drawCalls <= RenderPlan.SHARED_SPACE_DRAW_CALL_BUDGET,
         )
+        assertTrue("no sound cues: nothing passes within 3 pc", cues.isNotEmpty())
+        // Every encounter the app lists is also a chime, and in the same order of time when sorted.
+        val cueStars = cues.map { it.star }.toSet()
+        assertTrue("an encounter has no chime", enc.all { it.star in cueStars })
     }
 }

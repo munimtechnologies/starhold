@@ -33,13 +33,16 @@ object RenderPlan {
     const val CENTRE_DOTS = 7
     const val TRAIL_DOTS = 56
 
+    /** Positional sound emitters reused round-robin (v0.5); at most 3 chimes sound in one frame. */
+    const val SOUND_POOL = 8
+
     /**
      * The scene outside the dots: field root, star/trail/pick roots, the Sun, 3 light-year rings, the selection
-     * halo, the floating label, the pedestal and the closest-approach marker = 12 entities. Of those the Sun,
-     * the rings, the halo, the label panel, the pedestal and the marker draw (8), and the Sun and the pedestal
-     * have colliders (2).
+     * halo, the floating label, the pedestal, the closest-approach marker (12) and the sound emitters (8) =
+     * 20 entities. Of those the Sun, the rings, the halo, the label panel, the pedestal and the marker draw
+     * (8), and the Sun and the pedestal have colliders (2).
      */
-    const val FIXED_ENTITIES = 12
+    const val FIXED_ENTITIES = 12 + SOUND_POOL
     const val FIXED_DRAWS = 8
     const val FIXED_COLLIDERS = 2
 
