@@ -13,11 +13,13 @@ import kotlinx.coroutines.flow.SharedFlow
 data class DebugCommand(val cmd: String, val arg: String)
 
 /**
- * The PICO emulator cannot script hand or eye input, so automated tests and the demo recording drive the
- * app through broadcasts, for example:
+ * Exact, repeatable control for automated tests and the demo recording. PICO Emulator 6.3.0+ can send real
+ * eye-hand taps and drags (`pico-cli emulator input tap --source eye_hand`), but those land on screen
+ * coordinates, so a scripted run uses broadcasts to reach a given star, range or tour stop, for example:
  *   adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG --es cmd encounter --es arg 1
  * The -p matters: since Android 8 a broadcast that names no package is not delivered to a receiver declared in
- * the manifest. Only debuggable builds act on them.
+ * the manifest. A star name with a space needs inner quotes ("'Rigil Kentaurus'"), because adb shell passes the
+ * command through the device's shell. Only debuggable builds act on them.
  */
 object DebugBus {
     private val flow = MutableSharedFlow<DebugCommand>(extraBufferCapacity = 32)

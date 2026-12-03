@@ -12,10 +12,13 @@ the Sun as one dot in its sky. As the years run, each star chimes from its own p
 moment it passes closest, so the neighbourhood is something you hear as well as see.
 
 Status: **v0.5, work in progress.** It is built from the same verified SDK patterns as
-[Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
-queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
-when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md). The demo video will be
-recorded by a script ([docs/demo-video.md](docs/demo-video.md)).
+[Quakesphere](https://github.com/munimtechnologies/quakesphere). The app has **not yet compiled or run on
+the PICO Emulator or a headset**. From 2026-12-03 every commit is built by GitHub Actions
+([build workflow](.github/workflows/build.yml)); its results are on the
+[`ci-results`](https://github.com/munimtechnologies/starhold/tree/ci-results) branch, and a debug APK, once
+one builds, is on the `ci-latest` prerelease. This README will say when the app has run on the emulator.
+Testing instructions for judges: [docs/testing.md](docs/testing.md). The demo video will be recorded by a
+script ([docs/demo-video.md](docs/demo-video.md)).
 
 ## What it does
 
@@ -99,6 +102,10 @@ catalogue at each range.
                                 # logs what changed, then runs the above; in a container under 2.9 GB it
                                 # shrinks Gradle's heap to 1152 MB, 1 worker; also dry-runs the demo-video
                                 # kit (demo-dryrun.txt)
+    .github/workflows/build.yml # GitHub Actions: runs ci/build-headless.sh and the demo dry run on every
+                                # push to main that touches code; text results to the ci-results branch
+                                # (latest/ and history.tsv; never the catalogue), the debug APK to the
+                                # ci-latest prerelease
 
 You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
@@ -169,12 +176,18 @@ and examples: [docs/demo-video.md](docs/demo-video.md).
 Starhold is made with AI agents (Claude) working for MV2 of Munim, Inc. The agents reuse the SDK calls
 already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples, and they review
 the code against PICO's own published agent guidelines (PICO-Intelligent-Plugins). They write the code and
-unit tests and build the APK in a sealed Linux container. Each iteration reads the compiler output and a
-`javap` dump of the SDK's real API, then fixes the code. No human has written or reviewed the code yet. The
-full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
+unit tests and build the APK in a sealed Linux container and on GitHub Actions. Each iteration reads the
+compiler output and a `javap` dump of the SDK's real API, then fixes the code. No human has written or
+reviewed the code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md),
+and the draft contest write-up is in [docs/devpost.md](docs/devpost.md).
 
 ## Changelog
 
+- **ci** (2026-12-03): GitHub Actions build on every push to main (`.github/workflows/build.yml`): the
+  headless build and the demo dry run, text results published to the `ci-results` branch, the debug APK to
+  the `ci-latest` prerelease; agentic-workflow notes updated (PICO's agent skills, instancing, the chimes,
+  eye-hand input in PICO Emulator 6.3.0+, the demo kit, CI); the debug-command receiver's comment no longer
+  says the emulator cannot script input; draft Devpost write-up (docs/devpost.md).
 - **docs** (2026-12-03): scripted demo-video kit (`ci/demo/record-demo.sh`, `ci/demo/shots.txt`,
   docs/demo-video.md) following PICO's own agent skills for deploying, recording and eye-hand input; the
   overlay build dry-runs it; the emulator example for a star name with a space now quotes it for the
