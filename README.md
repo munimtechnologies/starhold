@@ -14,7 +14,8 @@ moment it passes closest, so the neighbourhood is something you hear as well as 
 Status: **v0.5, work in progress.** It is built from the same verified SDK patterns as
 [Quakesphere](https://github.com/munimtechnologies/quakesphere), and its headless build and unit tests are
 queued. The app has **not yet compiled or run on the PICO Emulator or a headset**. This README will say so
-when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md).
+when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md). The demo video will be
+recorded by a script ([docs/demo-video.md](docs/demo-video.md)).
 
 ## What it does
 
@@ -30,14 +31,14 @@ when it has. Testing instructions for judges: [docs/testing.md](docs/testing.md)
   machine still works, so you can watch the Sun drift away from your new home. The catalogue covers 25 pc
   around the Sun, so around another star it is complete only to 25 pc minus that star's distance. The app
   caps the range there and only offers stars with at least 5 pc covered and a measured radial velocity.
-- **A guided tour of about 105 seconds.** Eight stops, built from the bundled catalogue when you start it,
+- **A guided tour of about 100 seconds.** Eight stops, built from the bundled catalogue when you start it,
   so every number in a caption is the app's own data: the neighbourhood, the nearest star, how many
   neighbours are red dwarfs and how many are too faint to see, the brightest star in our sky, the first
   moment a different star becomes the Sun's nearest neighbour, the closest straight-line pass of any star in
   the field, the Sun as seen from the nearest naked-eye star, and a hand-back. Each stop selects the star,
   turns the field to face it, sets the range and glides the time machine; captions sit at the top of the
   side window with Back, Next and End tour. Tapping any star ends the tour and hands control to you. The
-  tour doubles as the script of the demo video.
+  tour is also the middle of the demo video.
 - **The sound of passing stars.** While the time machine plays or glides, every star whose straight-line path
   brings it within 3 pc of the centre rings a soft chime, from its own place in the field (spatial audio), at
   the moment it passes closest. The pitch follows the star's temperature on the same scale as the dot
@@ -96,7 +97,8 @@ catalogue at each range.
     ci/overlay-build.sh         # BASE_SHA=<commit> OVERLAY=<dir>: fetches this repo at a commit (codeload,
                                 # then the GitHub API, then git), lays a folder of changed files over it,
                                 # logs what changed, then runs the above; in a container under 2.9 GB it
-                                # shrinks Gradle's heap to 1152 MB, 1 worker
+                                # shrinks Gradle's heap to 1152 MB, 1 worker; also dry-runs the demo-video
+                                # kit (demo-dryrun.txt)
 
 You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
@@ -140,15 +142,27 @@ See [docs/testing.md](docs/testing.md) for the full walk-through. In short:
     $A --es cmd range --es arg 5
     $A --es cmd encounters
     $A --es cmd encounter --es arg 1
-    $A --es cmd stand --es arg "Rigil Kentaurus"
+    $A --es cmd stand --es arg "'Rigil Kentaurus'"
     $A --es cmd future
 
 Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no package is not delivered
-to a receiver declared in the manifest, so without it the commands are silently dropped. The emulator
-cannot script hand input, so debug builds accept these commands: `tour [next|back|stop]`,
-`select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`, `past`, `future`, `pause`,
-`now`, `path on|off`, `unknown on|off`, `spin on|off`, `sound on|off`, `scale <0.5-1.8>`, `clear`,
-`stand <name>|sun`, `render entities|instanced`. Release builds ignore them.
+to a receiver declared in the manifest, so without it the commands are silently dropped. A star name with a
+space needs the inner quotes shown above, because `adb shell` passes the command through the device's
+shell. For exact, repeatable control (tests and the demo recording), debug builds accept these commands:
+`tour [next|back|stop]`, `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`,
+`past`, `future`, `pause`, `now`, `path on|off`, `unknown on|off`, `spin on|off`, `sound on|off`,
+`scale <0.5-1.8>`, `clear`, `stand <name>|sun`, `render entities|instanced`. Release builds ignore them.
+PICO Emulator 6.3.0 and later can also send real eye-hand input
+(`pico-cli emulator input tap --source eye_hand --x 0.5 --y 0.5`); the demo recording uses it for one pinch.
+
+## Demo video
+
+`ci/demo/record-demo.sh` (the same script as Quakesphere's) installs the APK, launches it, waits for the
+app's "scene ready" log line and records a 2:56 demo with `pico-cli capture record` while it plays the
+timed shot list in `ci/demo/shots.txt` (debug commands, eye-hand taps and captions). It writes the caption
+file (`demo.srt`) from the actual shot times, a log of when each shot ran, and, because PICO's recorder has
+no audio track, muxes in host audio when given a recorder command, so the chimes are in the video. Details
+and examples: [docs/demo-video.md](docs/demo-video.md).
 
 ## How it was made
 
@@ -161,6 +175,11 @@ full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md).
 
 ## Changelog
 
+- **docs** (2026-12-03): scripted demo-video kit (`ci/demo/record-demo.sh`, `ci/demo/shots.txt`,
+  docs/demo-video.md) following PICO's own agent skills for deploying, recording and eye-hand input; the
+  overlay build dry-runs it; the emulator example for a star name with a space now quotes it for the
+  device's shell; the README no longer says the emulator cannot script hand input (PICO Emulator 6.3.0+
+  can).
 - **0.5.0** (2026-12-02, not yet built): the sound of passing stars. While the time machine runs, each star
   chimes from its own place (spatial audio) as it passes within 3 pc of the centre, pitched by its
   temperature on the dot-colour scale and louder the closer the pass; the chimes are synthesised in the app

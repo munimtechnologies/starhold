@@ -1,6 +1,6 @@
 # Testing Starhold
 
-Status (2026-12-02, v0.5): this is a draft of the testing instructions for judges. The app has **not yet
+Status (2026-12-03, v0.5): this is a draft of the testing instructions for judges. The app has **not yet
 compiled or run** on the PICO Emulator or a headset; its headless build is queued. Steps not yet checked on
 a real emulator are marked *(unverified)*. This file will be updated after the first green build and the
 first emulator run.
@@ -25,7 +25,7 @@ A volume of stars opens with a side window on its left and a time-machine toolba
    (distance, the year its light set out, type, brightness, speed, closest pass by the Sun).
 3. **Grab the dark base** under the field and slide sideways to turn it. **Pinch with two hands** and pull
    apart to make it larger.
-4. Press **Take the guided tour**. It runs by itself through eight stops in about 105 seconds; Back, Next and
+4. Press **Take the guided tour**. It runs by itself through eight stops in about 100 seconds; Back, Next and
    End work at any time, and tapping a star ends it.
 5. Press **Future ▶** on the toolbar, or drag the slider: the stars move along their measured velocities, up
    to two million years either way. The toolbar names the nearest star at each moment. With sound on, each
@@ -39,11 +39,13 @@ A volume of stars opens with a side window on its left and a time-machine toolba
    its magnitude and place in that sky, with the brightest stars seen from there. **Back to the Sun**
    returns home.
 
-## Scripted run (emulator, no hand input)
+## Scripted run (emulator)
 
-Debug builds accept broadcasts, so every step above can be driven from a terminal. Keep the
-`-p com.munimtech.starhold`: since Android 8, a broadcast that names no package is not delivered to a
-receiver declared in the manifest, so without it the commands are silently dropped.
+Debug builds accept broadcasts, so every step above can be driven from a terminal with exact, repeatable
+results. Keep the `-p com.munimtech.starhold`: since Android 8, a broadcast that names no package is not
+delivered to a receiver declared in the manifest, so without it the commands are silently dropped. A star
+name with a space needs the inner single quotes shown below, because `adb shell` passes the command through
+the device's shell, which would otherwise split the name in two.
 
     A="adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG"
     $A --es cmd tour                               # start the guided tour
@@ -53,10 +55,17 @@ receiver declared in the manifest, so without it the commands are silently dropp
     $A --es cmd encounter --es arg 1               # go to the closest pass (ends on its chime)
     $A --es cmd future                             # play forward (past, pause, now)
     $A --es cmd sound --es arg off                 # silence the chimes (on puts them back)
-    $A --es cmd stand --es arg "Rigil Kentaurus"   # stand at a star; arg sun goes home
+    $A --es cmd stand --es arg "'Rigil Kentaurus'" # stand at a star; arg sun goes home
     $A --es cmd select --es arg Sirius
 
-The full list is in the README. Release builds ignore these commands.
+The full list is in the README. Release builds ignore these commands. PICO Emulator 6.3.0 and later can
+also send real eye-hand input, for example a pinch at the middle of the view:
+
+    pico-cli emulator input tap --source eye_hand --x 0.5 --y 0.5 --format json
+
+PICO's own guidance is that a `completed` receipt only means the input was sent; check the side window (or
+take a screenshot with `pico-cli capture screenshot --device <serial> --out view.png`) to see that it landed.
+*(unverified)*
 
 ## Sound
 
@@ -88,6 +97,11 @@ smoothly with the time machine in instanced mode; the hover highlight appears wh
 instanced mode it comes from an invisible tap target, which may or may not show the system highlight);
 tapping a dim red dwarf at the 10 or 25 pc range may hit nothing, because only the 150 brightest-looking
 stars on show carry a tap target (at 5 pc every star has one; the data report gives the counts).
+
+## Demo video
+
+The demo is recorded by a script that plays a timed shot list on the emulator: see
+[demo-video.md](demo-video.md).
 
 ## Build it yourself
 

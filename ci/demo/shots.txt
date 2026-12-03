@@ -1,0 +1,39 @@
+# Copyright 2026 Munim, Inc. Licensed under the Apache License, Version 2.0 (Apache-2.0).
+# Starhold demo video, under 3 minutes. Played by ci/demo/record-demo.sh; see docs/demo-video.md.
+# "<seconds> <kind> [args]": cmd = debug broadcast, tap = real eye-hand pinch (REAL_TAPS=1),
+# caption = subtitle until the next caption ("-" clears), still = screenshot, end = last shot.
+
+@package com.munimtech.starhold
+@activity .app.LaunchActivity
+@logtag Starhold
+@length 176
+@lead 4
+
+0     caption Starhold: every catalogued star within 82 light years, at its true place in 3D, the Milky Way laid level.
+0     cmd spin on
+5     caption Made for PICO OS 6 in Kotlin (PICO Spatial SDK 6.3.4) by AI agents working for MV2 of Munim, Inc.
+9     tap 0.5 0.45
+10    caption Look at a star and pinch: its card gives its distance, the year its light left it, and its closest pass.
+10.5  cmd select Sirius
+16.5  cmd clear
+17    cmd spin off
+17.5  caption The guided tour. Every number in it is computed from the bundled star catalogue when it starts.
+18    cmd tour
+24    caption -
+# The tour runs eight stops by itself (about 100 s): the neighbourhood, the nearest star, the red dwarfs, the
+# brightest star in our sky, the next nearest neighbour, the closest pass, the Sun seen from another star.
+120   cmd tour stop
+120   still after-tour
+120.5 caption The time machine: run two million years forward. Stars chime from their own places as they pass the Sun.
+121   cmd range 10
+122   cmd future
+137   cmd pause
+138   caption Stand at Alpha Centauri and look back: the Sun becomes one yellow dot in a foreign sky.
+138.5 cmd now
+139   cmd stand Rigil Kentaurus
+151   cmd stand sun
+151.5 caption Close encounters: the stars whose straight-line paths bring them within 3 parsecs of the Sun.
+152   cmd encounters
+154   cmd encounter 1
+163   caption Open source (Apache-2.0): github.com/munimtechnologies/starhold
+171   end

@@ -8,7 +8,7 @@
 #   OVERLAY    folder holding the changed files at their repo paths (default /work)
 set -u
 BASE_REPO=${BASE_REPO:-munimtechnologies/starhold}
-BASE_SHA=${BASE_SHA:-33004795448401eff85d1b98e0b1d605ee371400}
+BASE_SHA=${BASE_SHA:-87bb3f1153e352523ff6582191aeb5433b92a65a}
 OVERLAY=${OVERLAY:-/work}
 OUT=${OUT:-/out}
 mkdir -p "$OUT"
@@ -50,6 +50,21 @@ fi
 done | tee -a "$REPORT"
 cp -r "$OVERLAY/." /tmp/base/
 echo "OVERLAY rc=$?" | tee -a "$REPORT"
+
+# The demo-video kit (ci/demo) needs an emulator to record, but its shot list, timing checks and caption file
+# can be tested here: a syntax check and a dry run that touches no device. Never fatal for the build.
+if [ -f /tmp/base/ci/demo/record-demo.sh ]; then
+  {
+    sed 's/\r$//' /tmp/base/ci/demo/record-demo.sh > /tmp/record-demo.sh
+    sed 's/\r$//' /tmp/base/ci/demo/shots.txt > /tmp/demo-shots.txt
+    bash -n /tmp/record-demo.sh && echo "SYNTAX ok"
+    DRY_RUN=1 OUT=/tmp/demo-dry SHOTS=/tmp/demo-shots.txt APK=/nonexistent.apk bash /tmp/record-demo.sh
+    echo "DRY RUN rc=$?"
+    echo "== shot-log.tsv"; cat /tmp/demo-dry/shot-log.tsv 2>/dev/null
+    echo "== demo.srt"; cat /tmp/demo-dry/demo.srt 2>/dev/null
+  } > "$OUT/demo-dryrun.txt" 2>&1
+  echo "DEMO $(grep -E '^(SYNTAX|DRY RUN)' "$OUT/demo-dryrun.txt" | tr '\n' ' ')(demo-dryrun.txt)" | tee -a "$REPORT"
+fi
 
 # Fit Gradle to the container. The repo's gradle.properties asks for a 1.5 GB heap, which is right for a
 # desktop but can push a small CI box (under 2.9 GB) into the OOM killer. Read the cgroup limit and shrink the
