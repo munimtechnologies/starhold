@@ -46,7 +46,6 @@ import com.pico.spatial.ui.design.Switch
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.windows.Subwindow
 import com.pico.spatial.ui.design.windows.Toolbar
-import com.pico.spatial.ui.design.windows.ToolbarDefaults
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.attachmentPanelComponent
 import com.pico.spatial.ui.foundation.content.panelSize
@@ -228,7 +227,7 @@ fun FieldScreen(modifier: Modifier = Modifier) {
     Subwindow { SidePanel(state, scene, openEncounters, renderInfo.value) }
 
     // cornerSize picks the basic Toolbar overload (the segmented overload also takes a single content lambda).
-    Toolbar(cornerSize = ToolbarDefaults.CornerRadius) {
+    Toolbar(cornerSize = 32.dp) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
