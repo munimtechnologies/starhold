@@ -13,8 +13,11 @@ only runs in two places, and a session never watches either one run:
 - a **sealed build box**: a Linux container (Eclipse Temurin 17) that sees one folder, has network access,
   keeps a cache volume between jobs and returns logs and files. Jobs wait in a queue shared with a lot of
   other work, so a round trip there takes hours or days;
-- from 2026-12-03, **GitHub Actions** on this public repository (see step 9), which builds every commit
-  within minutes and writes its results back to the repository as plain text for the next session to read.
+- from 2026-12-03, **one of MV2's own Linux machines** (an otherwise idle Ubuntu laptop). A session asks
+  another agent thread on that machine to fetch the repository, run `ci/build-headless.sh` at the lowest CPU
+  priority and write a plain-text report, which the next session reads. With a warm cache one app builds in
+  4-8 minutes (see step 9). A GitHub Actions build was also written, but the agents' publishing tool may not
+  commit workflow files, so there is no CI build on GitHub.
 
 That makes every build expensive to read back, so the loop is designed to get as much out of each build as
 possible.
@@ -65,17 +68,35 @@ possible.
    passes it through the device's shell (caught on 2026-12-03). `ci/demo/record-demo.sh` records the demo
    with `pico-cli capture record` from a timed shot list, writes captions from the actual shot times and
    muxes in host audio so the chimes are heard; every build dry-runs it ([docs/demo-video.md](demo-video.md)).
-9. **Builds on GitHub Actions** (from 2026-12-03). `.github/workflows/build.yml` runs `ci/build-headless.sh`
-   on every push to `main` that touches code, dry-runs the demo kit, and publishes the text results (steps,
-   compiler errors, test results, data report, API dump) to the `ci-results` branch. When the APK builds, it
-   is attached to the prerelease `ci-latest`. The star catalogue itself is never committed (it is CC BY-SA
-   and cut at build time).
+9. **What the compiler said.** Starhold reuses Quakesphere's SDK calls, so Quakesphere's first compile
+   (2026-12-03) found the one error both apps shared: `ToolbarDefaults.CornerRadius` is internal in SDK 6.3.4,
+   although PICO's reference page shows it as the parameter's default. With the fix
+   (`Toolbar(cornerSize = 32.dp)`) applied as a patch, Starhold's first build on MV2's own Linux machine the
+   same evening was green: no compile errors, 55 JVM unit tests passed, a 29.5 MB debug APK. The fix reached
+   `main` byte for byte in v0.5.1: a script on a fresh clone changed only the call line and the import, so the
+   committed file is the one that compiled. New code is first published to a separate staging repository,
+   built and tested there, and only then committed here. The star catalogue itself is never committed (it is
+   CC BY-SA and cut at build time).
+10. **Check the data against today's best measurements.** HYG is a compilation of older catalogues, and a
+    close pass in the encounter list is only as good as its parallax, proper motion and radial velocity. On
+    2026-12-04 the agents checked every close pass the app lists against ESA's Gaia DR3 archive and
+    published studies (Bailer-Jones 2022 for Gliese 710). Several listed passes were catalogue errors, and
+    with Gaia data Gliese 710 passes about 0.05 pc from the Sun in about 1.29 million years rather than the
+    0.37 pc the HYG values give. The corrections are being built and tested as a data-override table and
+    will reach `main` only from a green build.
+11. **Check the emulator before asking for it.** On 2026-12-05 an agent thread on MV2's Windows laptop
+    (RTX 3070 Laptop GPU, 8 GB) installed `pico-cli` 1.0.0 into a scratch folder and ran only its read-only
+    checks. `pico-cli emulator doctor` reports the Windows virtualization prerequisites as ready, and the
+    GPU meets PICO's stated 8 GB. Still missing there: Java for pico-cli's installer, the Android 35 platform
+    and the emulator itself. `pico-cli emulator install` (and `emulator start` when no emulator is present)
+    accepts PICO's licence for the user without a prompt, so the agents stopped at that point: accepting a
+    licence is a person's decision, not an agent's.
 
 ## Honest limits
 
-- As of 2026-12-03 the app has not compiled yet: its first builds were waiting in the shared queue, and the
-  GitHub Actions build is new. This page will record what the compiler said and how many rounds it took.
+- The app compiles, passes its unit tests and builds an APK (step 9), but as of 2026-12-05 it has **not run
+  on the PICO Emulator or a headset**. Rendering, input, sound and frame rate are unverified until it does.
 - Paths are straight lines through space at catalogue velocities. That ignores the Galaxy's gravity and the
   errors in old radial velocities, and the app says so.
 - Running on the emulator and a headset, and the demo video, need a person with a desktop and a PICO
-  developer account; the agents cannot do those steps alone.
+  developer account who accepts PICO's terms (step 11); the agents cannot do those steps alone.

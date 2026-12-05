@@ -59,17 +59,22 @@ already uses, so one round of compiler fixes serves both.
   plan, chime synthesis and cue timing) is plain Kotlin under JVM unit tests.
 - A headless build script downloads the HYG database, cuts it to 25 pc, runs the tests, builds the APK
   against SDK 6.3.4 (retrying 6.2.8), writes a data report (the encounter list, the tour as narrated, every
-  chime the time machine will play) and dumps the SDK's real API with `javap`. GitHub Actions runs it on
-  every commit and writes the results back to the repository for the agents to read.
-- The **PICO CLI** drives testing and the demo: `app install/launch/logcat`, `emulator input tap --source
-  eye_hand`, `capture record`, `perf`. The demo video is recorded by a script, with the host's audio muxed
-  in so the chimes are heard.
+  chime the time machine will play) and dumps the SDK's real API with `javap`. It runs in a sealed Linux
+  container or, through another agent thread, on one of MV2's own Linux machines, and every result comes
+  back as plain text for the next session to read.
+- The **PICO CLI** is built into the testing instructions and the demo script: `app install/launch/logcat`,
+  `emulator input tap --source eye_hand`, `capture record`, `perf`. The demo video is recorded by a script,
+  with the host's audio muxed in so the chimes are heard. An agent thread also used `pico-cli emulator
+  doctor` to check that MV2's Windows laptop meets the emulator's prerequisites before asking a person to
+  install it.
 - The full process, with its limits: [docs/agentic-workflow.md](agentic-workflow.md).
 
 ## Challenges we ran into
 
-- **No shell, slow builds**: each build had to return as much evidence as possible; moving builds to GitHub
-  Actions cut the round trip from days to minutes.
+- **No shell, slow builds**: each build had to return as much evidence as possible. Running builds through
+  an agent thread on one of MV2's own idle Linux machines brought a warm build down to 4-8 minutes. (A
+  GitHub Actions build was written too, but the agents' publishing tool may not commit workflow files, so
+  there is none.)
 - **Thousands of stars inside a shared-space frame budget**, while keeping every visible star tappable.
 - **Data honesty**: many nearby stars have no measured radial velocity, so their motion along our line of
   sight is unknown; the app hides rather than invents it. Brightness seen from another star ignores dust,
@@ -77,7 +82,10 @@ already uses, so one round of compiler fixes serves both.
   catalogue covers.
 - **Small things that silently break scripts**: Android 8+ drops manifest broadcasts without `-p`, and star
   names with spaces must be quoted twice through `adb shell`.
-- [Compiler rounds: fill in from the first green build.]
+- **A shared compile fix.** Quakesphere's first compile found the one error both apps had:
+  `ToolbarDefaults.CornerRadius`, which PICO's reference page shows as a default, is internal in SDK 6.3.4.
+  With `Toolbar(cornerSize = 32.dp)` Starhold's first build was green (55 JVM unit tests passed, debug APK
+  built).
 
 ## Accomplishments that we're proud of
 
@@ -92,7 +100,8 @@ already uses, so one round of compiler fixes serves both.
 - Re-reading PICO's agent skills every round matters; they changed during the build (eye-hand input in
   Emulator 6.3.0).
 - Sound is a cheap, strong spatial cue: a chime from the right place tells you where to look.
-- [What the first compile taught: fill in.]
+- Building a second app only from SDK calls a sister app had already compiled meant its first build was
+  green.
 
 ## What's next
 
@@ -104,9 +113,9 @@ already uses, so one round of compiler fixes serves both.
 
 ## Built with
 
-Kotlin, PICO Spatial SDK 6.3.4, Jetpack Compose, PICO CLI, Android Gradle Plugin, GitHub Actions, Claude
-(Anthropic Claude Agent SDK), HYG database by David Nash/astronexus (CC BY-SA 4.0; Hipparcos, Yale Bright
-Star and Gliese catalogues).
+Kotlin, PICO Spatial SDK 6.3.4, Jetpack Compose, PICO CLI, Android Gradle Plugin, Claude (Anthropic Claude
+Agent SDK), HYG database by David Nash/astronexus (CC BY-SA 4.0; Hipparcos, Yale Bright Star and Gliese
+catalogues).
 
 ## Links
 
