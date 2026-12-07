@@ -547,7 +547,7 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         Text(
             "Stars move in straight lines at their catalogue velocities, which ignores the Galaxy's pull: good for " +
                 "a few hundred thousand years, rougher beyond. Brightness seen from another star uses each star's " +
-                "visual absolute magnitude and ignores dust. Data: HYG database v4 (CC BY-SA 4.0). " +
+                "visual absolute magnitude and ignores dust. Data: HYG database v4 (CC BY-SA 4.0); motions of the closest-passing stars from ESA Gaia DR3 (CC BY-SA 3.0 IGO). " +
                 "Made with AI agents working for MV2, Munim, Inc. Code Apache-2.0.",
             fontSize = 12.sp,
         )

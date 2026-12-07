@@ -104,7 +104,7 @@ object StarCsv {
                 ids = ids,
             )
         }
-        return out
+        return GaiaOverrides.apply(WhiteDwarfs.apply(out))
     }
 
     fun displayName(
