@@ -217,7 +217,7 @@ fun FieldScreen(modifier: Modifier = Modifier) {
                 scene.setRange(state.rangePc)
                 scene.attachLabel(labelPanel)
                 scene.loadSound(context)
-                content.addEntity(scene.root)
+                scene.sky.entities().forEach { content.addEntity(it) }
                 content.addEntity(scene.pedestal)
                 Log.i("Starhold", "scene ready: ${scene.renderSummary()}; sound ${if (scene.soundAvailable) "on" else "unavailable"}")
             },
@@ -543,6 +543,10 @@ private fun SidePanel(state: AppState, scene: StarScene, openEncounters: () -> U
         }
 
         HorizontalDivider()
+        if (scene.sky.available) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Switch(checked = scene.sky.on, onCheckedChange = { scene.sky.setOn(it) })
+            Text("Sky window (experimental): see the stars through a pane in your room. Pinch to grow them past its edges.", fontSize = 14.sp)
+        }
         if (renderInfo.isNotEmpty()) Text("Drawing: $renderInfo", fontSize = 12.sp, color = Color(0.70f, 0.76f, 0.85f, 1f))
         Text(
             "Stars move in straight lines at their catalogue velocities, which ignores the Galaxy's pull: good for " +
@@ -627,6 +631,8 @@ private fun runCommand(c: DebugCommand, state: AppState, scene: StarScene, openE
         }
         // --es arg entities|instanced: draw the dots as one entity each (v0.3) or as GPU instances (v0.4 default),
         // to compare frame time with `pico-cli perf` on the same scene. Logs the mode actually in use.
+        // adb ... --es cmd window --es arg on|off: show the field through the sky window (v0.6) or back in the room.
+        "window" -> scene.sky.setOn(c.arg != "off")
         "render" -> {
             scene.setInstanced(c.arg != "entities")
             Log.i("Starhold", "render: ${scene.renderSummary()}")

@@ -2,9 +2,35 @@
 
 Starhold is made with AI agents working for MV2 of Munim, Inc. Code: Apache-2.0. Star data: HYG database v4
 (CC BY-SA 4.0) and, for the systems listed in docs/data-corrections.md, ESA Gaia DR3 (CC BY-SA 3.0 IGO).
-Every version below was compiled against the PICO Spatial SDK 6.3.4 and passed its unit tests in a sealed Linux
-build box before it was committed; the changed source files are committed byte for byte as they were built. It
-has not yet run on the PICO emulator or a headset.
+Every version below was compiled against the PICO Spatial SDK 6.3.4 and passed its unit tests on Linux (in a
+sealed build box, or on MV2's own Ubuntu machine where noted) before it was committed; the changed source files
+are committed byte for byte as they were built. It has not yet run on the PICO emulator or a headset.
+
+## v0.7.0 (2026-12-08)
+
+Built on MV2's own Ubuntu machine (thread "PICO overlay build 4") on base `d59b825` with the overlays
+`starhold-wd` and `starhold-portal` from staging `99b1c2e`: 0 compile errors, 0 warnings, 10 test suites and
+73 tests passed, debug APK 29.5 MB. The close-pass numbers are unchanged from v0.6.0.
+
+**The sky window (experimental, off by default)**
+- `scene/SkyWindow.kt`: the star field can sit behind a framed pane 0.66 m wide and 0.62 m tall, so you look
+  *through* a window into the Sun's neighbourhood instead of seeing the stars float in the room. It uses PICO's
+  portal components (`PortalMaterial`, `PortalComponent`); the stars behind the pane are drawn only through it.
+- Grow the field with two hands and it fills the window and runs on past its edges, as the sky does.
+- Switching moves the field between the room and the window, so nothing is rebuilt and it can always be undone.
+- A "Sky window" switch in the side panel (shown only if the SDK could build the pane), and the debug command
+  `window` (`on`/`off`) for emulator tests and the demo recording.
+- Why it is still marked experimental: which way the pane faces and whether a pinch reaches a star seen through
+  it can only be checked on the PICO emulator or a headset. Until then the room view stays the default.
+
+**Version**
+- The APK now reports version 0.7.0 (versionCode 7); it had said 0.5.0 since v0.5.
+
+**How it was built.** The shared build queue had no free memory for a day, so the same build ran on MV2's idle
+Ubuntu laptop: `ci/overlay-build.sh` laid both overlays from the public staging repo
+[munimtechnologies/pico-contest-staging](https://github.com/munimtechnologies/pico-contest-staging) over the
+published commit, every scripted edit was counted (each count 1), and the built files were copied back unchanged
+and checked by SHA-256.
 
 ## v0.6.0 (2026-12-07)
 
@@ -32,6 +58,3 @@ Details, sources and every changed number: [docs/data-corrections.md](docs/data-
 **How it was built.** The change was laid over the published commit by `ci/overlay-build.sh` from the public
 staging repo [munimtechnologies/pico-contest-staging](https://github.com/munimtechnologies/pico-contest-staging)
 (`overlays/starhold-wd`), and the built files were copied back unchanged.
-
-**Next:** the sky window (see the stars through a pane in your room, using PICO's portal components) has
-compiled on its own and is being built on top of this version.

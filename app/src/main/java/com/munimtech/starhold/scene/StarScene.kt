@@ -82,6 +82,9 @@ class StarScene {
 
     /** Turning, scalable root: everything in the field hangs under it. */
     val root = Entity().apply { setName("field-root") }
+
+    /** v0.6 sky window: holds [root] in the room or behind a portal pane; FieldScreen adds sky.entities(). */
+    val sky: SkyWindow by lazy { SkyWindow(root) }
     private val starRoot = Entity().apply { setName("star-root") }
     private val trailRoot = Entity().apply { setName("trail-root") }
     private val pickRoot = Entity().apply { setName("pick-root") }

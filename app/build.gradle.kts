@@ -17,8 +17,8 @@ android {
         applicationId = "com.munimtech.starhold"
         minSdk = 35
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 7
+        versionName = "0.7.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
