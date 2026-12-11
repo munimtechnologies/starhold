@@ -5,20 +5,20 @@ every catalogued star within 25 parsecs (82 light years), at its true position i
 temperature and sized by its brightness, with the Milky Way's plane laid level. Then it adds time. Pull the
 time machine forward or back up to two million years and each star moves along its measured velocity. You
 can watch the title of nearest star pass from Proxima Centauri to the next holder. You can also follow stars
-that are heading our way, such as Gliese 710, which Gaia-based studies place within about 0.05 pc of the Sun
-about 1.3 million years from now. The app shows its own straight-line estimate from the bundled catalogue,
-which can differ from that published value. And you can leave home: stand at a neighbouring star and see
-the Sun as one dot in its sky. As the years run, each star chimes from its own place in the field at the
-moment it passes closest, so the neighbourhood is something you hear as well as see.
+that are heading our way, such as Gliese 710, which with its Gaia DR3 motion passes about 0.05 pc from the
+Sun, deep inside the Oort cloud, about 1.3 million years from now. And you can leave home: stand at a
+neighbouring star and see the Sun as one dot in its sky. As the years run, each star chimes from its own
+place in the field at the moment it passes closest, so the neighbourhood is something you hear as well as
+see. And, as an experiment, you can put the whole field behind a window in your room and look through it.
 
-Status: **v0.5, work in progress.** It is built from the same verified SDK patterns as
-[Quakesphere](https://github.com/munimtechnologies/quakesphere). The app has **not yet compiled or run on
-the PICO Emulator or a headset**. From 2026-12-03 every commit is built by GitHub Actions
-([build workflow](.github/workflows/build.yml)); its results are on the
-[`ci-results`](https://github.com/munimtechnologies/starhold/tree/ci-results) branch, and a debug APK, once
-one builds, is on the `ci-latest` prerelease. This README will say when the app has run on the emulator.
-Testing instructions for judges: [docs/testing.md](docs/testing.md). The demo video will be recorded by a
-script ([docs/demo-video.md](docs/demo-video.md)).
+Status: **v0.7.0, work in progress.** It is built from the same verified SDK patterns as
+[Quakesphere](https://github.com/munimtechnologies/quakesphere). Every version since 2026-12-03 compiles
+against the SDK and builds a debug APK on Linux (a sealed build box, or MV2's own Ubuntu machine), with its
+unit tests passing (v0.7.0: 10 suites, 73 tests); each GitHub release names the build it came from, and
+[CHANGELOG.md](CHANGELOG.md) says how each version was built. The app has **not yet run on the PICO
+Emulator or a headset**. This README will say when it has. Testing instructions for judges:
+[docs/testing.md](docs/testing.md). The demo video will be recorded by a script
+([docs/demo-video.md](docs/demo-video.md)).
 
 ## What it does
 
@@ -51,6 +51,18 @@ script ([docs/demo-video.md](docs/demo-video.md)).
   synthesised by the app (no audio files), a switch in the side window turns them off, and the data report
   lists every cue the real catalogue produces. When you stand at another star the cues are recomputed for
   passes by that star.
+- **Close passes you can trust.** The nine systems whose close passes the app talks about carry Gaia DR3
+  motions instead of HYG's Hipparcos-era ones (Gliese 710: 0.051 pc in 1.29 million years, not 0.37 pc),
+  and white dwarfs no longer take their gravitational redshift for a velocity. Every changed number and its
+  source is in [docs/data-corrections.md](docs/data-corrections.md); corrected rows are marked "(Gaia
+  DR3)" in the app.
+- **The sky window (experimental, off by default).** A "Sky window" switch in the side panel moves the whole
+  field behind a framed pane 0.66 m wide and 0.62 m tall, built with PICO's portal components, so you look
+  *through* a window into the Sun's neighbourhood instead of seeing the stars float in the room. Grow the
+  field with two hands and it fills the window and runs on past its edges, as the sky does. Switching moves
+  the field between the room and the window, so nothing is rebuilt and it can always be undone. The switch
+  is shown only if the SDK could build the pane, and the room view stays the default until the pane's
+  facing and its pinch handling have been checked on the emulator.
 - **Three ranges.** 5 pc (the nearest few dozen stars, spread out so you can tell them apart), 10 pc, or
   the full 25 pc.
 - **Hands and eyes.** Look at a star and it lights up (system hover effect). Tap it, and a label floats
@@ -61,7 +73,7 @@ script ([docs/demo-video.md](docs/demo-video.md)).
 - **Time machine** (the Toolbar). Play into the past or the future, or drag the slider. The slider is cubic,
   so the first few hundred thousand years get most of its travel. The headline reads like
   "38,000 years from now (year 40,026)" and names the nearest star to the Sun at that moment.
-- **Close encounters window** (a second WindowContainer). This lists the stars in the field whose
+- **Close encounters window** (a second WindowContainer). This lists the 40 stars in the field whose
   straight-line paths bring them within 3 pc of the Sun in the next or past two million years, nearest
   first. "Show me" sends the volume to the star's closest pass and draws its path, with the closest point
   marked. Below the list, a plot shows the selected star's distance from the Sun over time.
@@ -101,13 +113,12 @@ catalogue at each range.
                                 # then the GitHub API, then git), lays a folder of changed files over it,
                                 # logs what changed, then runs the above; in a container under 2.9 GB it
                                 # shrinks Gradle's heap to 1152 MB, 1 worker; also dry-runs the demo-video
-                                # kit (demo-dryrun.txt)
-    .github/workflows/build.yml # GitHub Actions: runs ci/build-headless.sh and the demo dry run on every
-                                # push to main that touches code; text results to the ci-results branch
-                                # (latest/ and history.tsv; never the catalogue), the debug APK to the
-                                # ci-latest prerelease
+                                # kit (demo-dryrun.txt); at the end it stops only the Gradle daemons it
+                                # started itself
 
-You can also build with a local Android SDK and Gradle 8.10.2+. Put the 25 pc subset at
+There is no GitHub Actions workflow: builds run in MV2's own sealed Linux build boxes and on his Ubuntu
+machine, and each release names the build it came from. You can also build with a local Android SDK and
+Gradle 8.10.2+. Put the 25 pc subset at
 `app/src/main/assets/hyg_25pc.csv` (`java ci/HygSubset.java hygdata_v41.csv app/src/main/assets/hyg_25pc.csv 25`),
 then run `gradle :app:testDebugUnitTest :app:assembleDebug`. Toolchain versions match PICO's SpatialUI sample
 (AGP 8.8.2, Kotlin 2.0.0, SDK BOM 6.3.4). `-PspatialBom=6.2.8` builds against the previous SDK.
@@ -118,7 +129,7 @@ Unit tests (JVM, no device) cover:
 - closest-approach maths, the time slider mapping, and colour from B-V via temperature;
 - dot sizes, the wording of times and distances, rings and path sampling, and spectral classes;
 - HYG CSV parsing (quoted fields, the 100,000 pc placeholder, names from Bayer letters and Gliese numbers);
-- the encounter search;
+- the encounter search, the Gaia DR3 overrides and the white-dwarf velocity rule;
 - standing at another star: the distance modulus, the Sun's direction and magnitude from a star at
   α Centauri's position (hand-worked: magnitude 0.47 at RA 2h 40m, Dec +61°), positions relative to a moving
   viewpoint, catalogue coverage, the ranking of a viewpoint's sky with same-system companions left out;
@@ -141,7 +152,8 @@ distance, star, pitch, volume) with how many chimes a forward play holds and its
 
 ## Test on the PICO Emulator
 
-See [docs/testing.md](docs/testing.md) for the full walk-through. In short:
+See [docs/testing.md](docs/testing.md) for the full walk-through, with PICO's own smoke test applied to
+this app. In short:
 
     pico-cli app install app/build/outputs/apk/debug/app-debug.apk
     A="adb shell am broadcast -p com.munimtech.starhold -a com.munimtech.starhold.DEBUG"
@@ -151,6 +163,7 @@ See [docs/testing.md](docs/testing.md) for the full walk-through. In short:
     $A --es cmd encounter --es arg 1
     $A --es cmd stand --es arg "'Rigil Kentaurus'"
     $A --es cmd future
+    $A --es cmd window --es arg on
 
 Keep the `-p com.munimtech.starhold`: since Android 8 a broadcast that names no package is not delivered
 to a receiver declared in the manifest, so without it the commands are silently dropped. A star name with a
@@ -158,8 +171,8 @@ space needs the inner quotes shown above, because `adb shell` passes the command
 shell. For exact, repeatable control (tests and the demo recording), debug builds accept these commands:
 `tour [next|back|stop]`, `select <name>`, `encounter <rank>`, `encounters`, `range <pc>`, `years <t>`,
 `past`, `future`, `pause`, `now`, `path on|off`, `unknown on|off`, `spin on|off`, `sound on|off`,
-`scale <0.5-1.8>`, `clear`, `stand <name>|sun`, `render entities|instanced`. Release builds ignore them.
-PICO Emulator 6.3.0 and later can also send real eye-hand input
+`scale <0.5-1.8>`, `clear`, `stand <name>|sun`, `window on|off`, `render entities|instanced`. Release
+builds ignore them. PICO Emulator 6.3.0 and later can also send real eye-hand input
 (`pico-cli emulator input tap --source eye_hand --x 0.5 --y 0.5`); the demo recording uses it for one pinch.
 
 ## Demo video
@@ -176,42 +189,48 @@ and examples: [docs/demo-video.md](docs/demo-video.md).
 Starhold is made with AI agents (Claude) working for MV2 of Munim, Inc. The agents reuse the SDK calls
 already checked for Quakesphere against PICO's public API reference and Apache-2.0 samples, and they review
 the code against PICO's own published agent guidelines (PICO-Intelligent-Plugins). They write the code and
-unit tests and build the APK in a sealed Linux container and on GitHub Actions. Each iteration reads the
-compiler output and a `javap` dump of the SDK's real API, then fixes the code. No human has written or
-reviewed the code yet. The full loop is described in [docs/agentic-workflow.md](docs/agentic-workflow.md),
-and the draft contest write-up is in [docs/devpost.md](docs/devpost.md).
+unit tests and build the APK in a sealed Linux container (or on MV2's own Ubuntu machine when the shared
+build queue is full). Each iteration reads the compiler output and a `javap` dump of the SDK's real API,
+then fixes the code; the built source files are committed byte for byte, checked by SHA-256. No human has
+written or reviewed the code yet. The full loop is described in
+[docs/agentic-workflow.md](docs/agentic-workflow.md), and the draft contest write-up is in
+[docs/devpost.md](docs/devpost.md).
 
 ## Changelog
 
-- **ci** (2026-12-03): GitHub Actions build on every push to main (`.github/workflows/build.yml`): the
-  headless build and the demo dry run, text results published to the `ci-results` branch, the debug APK to
-  the `ci-latest` prerelease; agentic-workflow notes updated (PICO's agent skills, instancing, the chimes,
-  eye-hand input in PICO Emulator 6.3.0+, the demo kit, CI); the debug-command receiver's comment no longer
-  says the emulator cannot script input; draft Devpost write-up (docs/devpost.md).
+From v0.6.0 the changelog, with how each version was built and tested, is in [CHANGELOG.md](CHANGELOG.md).
+
+- **0.7.0** (2026-12-08): the experimental sky window (PICO portal pane, off by default, `window on|off`
+  debug command); APK version 0.7.0.
+- **0.6.0** (2026-12-07): Gaia DR3 motions for nine close-passing systems (Gliese 710 at 0.051 pc in
+  1.29 million years), GJ 3106 removed, white dwarfs no longer take their gravitational redshift for a
+  velocity; 40 passes within 3 pc; docs/data-corrections.md.
+- **docs** (2026-12-05): the build story corrected: no GitHub Actions build exists; builds run in sealed
+  Linux boxes and on MV2's own machine, and the app compiles and builds an APK since 2026-12-03.
 - **docs** (2026-12-03): scripted demo-video kit (`ci/demo/record-demo.sh`, `ci/demo/shots.txt`,
   docs/demo-video.md) following PICO's own agent skills for deploying, recording and eye-hand input; the
-  overlay build dry-runs it; the emulator example for a star name with a space now quotes it for the
-  device's shell; the README no longer says the emulator cannot script hand input (PICO Emulator 6.3.0+
-  can).
-- **0.5.0** (2026-12-02, not yet built): the sound of passing stars. While the time machine runs, each star
+  overlay build dry-runs it; draft Devpost write-up (docs/devpost.md); the emulator example for a star name
+  with a space now quotes it for the device's shell; the README no longer says the emulator cannot script
+  hand input (PICO Emulator 6.3.0+ can).
+- **0.5.0** (2026-12-02): the sound of passing stars. While the time machine runs, each star
   chimes from its own place (spatial audio) as it passes within 3 pc of the centre, pitched by its
   temperature on the dot-colour scale and louder the closer the pass; the chimes are synthesised in the app
   (ported from Quakesphere's replay tones), work in both time directions and from any viewpoint, and stop on
   any failure without affecting the rest of the app; a Sound switch and a `sound on|off` debug command; the
   cue list, the chime count of a forward play and its busiest second added to the data report; 8 new JVM tests.
-- **0.4.0** (2026-12-02, not yet built): stars, the galactic-plane ring, the galactic-centre pointer and a
+- **0.4.0** (2026-12-02): stars, the galactic-plane ring, the galactic-centre pointer and a
   star's path are drawn as GPU instances (one batch per star colour plus three), bringing a full 25 pc
   field from one draw call per star to about 30 in all, inside PICO's shared-space budget; a pool of 150 invisible
   tap targets follows the brightest-looking stars; automatic fallback to one entity per dot; `render`
   debug command and a "Drawing:" footer line; drawing cost per range added to the data report; 5 new JVM
   tests.
-- **0.3.0** (2026-12-02, not yet built): stand at another star (field re-centred on a neighbour, the Sun's
+- **0.3.0** (2026-12-02): stand at another star (field re-centred on a neighbour, the Sun's
   magnitude and place in its sky, the brightest stars there, range capped to the catalogue's coverage,
   `stand` debug command); an eighth tour stop that stands at the nearest naked-eye star; the Sun seen from
   the ten nearest standable stars added to the data report; 10 new JVM tests; testing instructions
   (docs/testing.md); the overlay build now fetches its base from three sources in turn.
 - **docs** (2026-12-02): emulator commands now name the package (`-p`); without it Android 8+ drops them.
-- **0.2.0** (2026-12-02, not yet built): guided tour (seven stops generated from the catalogue, caption
+- **0.2.0** (2026-12-02): guided tour (seven stops generated from the catalogue, caption
   card with Back/Next/End, Tour button on the Toolbar, `tour` debug command), the tour script added to the
   data report, overlay builds (`ci/overlay-build.sh`), 8 more JVM tests.
 - **0.1.0** (2026-12-02): first version. Star volume, three ranges, star cards, floating label, time
@@ -224,7 +243,8 @@ and the draft contest write-up is in [docs/devpost.md](docs/devpost.md).
 - Star data: the [HYG database](https://codeberg.org/astronexus/hyg) by David Nash (astronexus), licensed
   CC BY-SA 4.0. It combines the Hipparcos, Yale Bright Star and Gliese catalogues. The app bundles a
   subset (stars within 25 pc and the columns it uses), which is shared under the same CC BY-SA 4.0 licence.
-  The subset is made at build time and is not stored in this repository.
+  The subset is made at build time and is not stored in this repository. For the systems listed in
+  docs/data-corrections.md, motions come from ESA Gaia DR3 (CC BY-SA 3.0 IGO).
 - Sound: synthesised by the app at first start (eight short WAV chimes in its cache); no third-party audio.
 - PICO Spatial SDK: PICO's own terms. It is fetched at build time and not redistributed here.
 
